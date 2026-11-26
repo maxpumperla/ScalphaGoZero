@@ -17,10 +17,10 @@ case class GoBoard(size: Int, grid: Grid = Grid(), blackCaptures: Int = 0, white
   private val diagonalMap = NeighborTables.getDiagnonalTable(size)
 
   def placeStone(player: Player, point: Point): GoBoard = {
-    assert(boundsChecker.inBounds(point), point + " was not on the grid!")
+    assert(boundsChecker.inBounds(point), point.toString + " was not on the grid!")
 
     if (grid.getString(point).isDefined) {
-      println(" Illegal move attempted at: " + point + ". Already occupied: " + grid.getString(point).get)
+      println(" Illegal move attempted at: " + point.toString + ". Already occupied: " + grid.getString(point).get)
       this
     } else makeValidStonePlacement(player, point)
   }
@@ -42,18 +42,24 @@ case class GoBoard(size: Int, grid: Grid = Grid(), blackCaptures: Int = 0, white
   }
 
   def isSelfCapture(player: Player, point: Point): Boolean = {
-    var friendlyStrings: List[GoString] = List[GoString]()
-
-    for (neighbor <- neighborMap(point)) {
-      grid.getString(neighbor) match {
-        case None                                                => return false
-        case Some(friendNbrStr) if friendNbrStr.player == player => friendlyStrings :+= friendNbrStr
-        case Some(oppNbrStr) if oppNbrStr.numLiberties == 1      => return false
-        case _                                                   => new IllegalStateException("nbr=" + neighbor)
+    val neighbors = neighborMap(point)
+    // Empty neighbor => has a liberty after play => not self-capture
+    if (neighbors.exists(n => grid.getString(n).isEmpty)) false
+    // Capturing an adjacent opponent group with one liberty => not self-capture
+    else if (
+      neighbors.exists { n =>
+        grid.getString(n) match {
+          case Some(opp) if opp.player != player && opp.numLiberties == 1 => true
+          case _                                                         => false
+        }
       }
+    ) false
+    else {
+      val friendlyStrings = neighbors.flatMap { n =>
+        grid.getString(n).filter(_.player == player)
+      }
+      friendlyStrings.forall(_.numLiberties == 1)
     }
-
-    friendlyStrings.forall(_.numLiberties == 1)
   }
 
   private def determineStringsToRemove(player: Player, point: Point): (Grid, Set[GoString]) = {

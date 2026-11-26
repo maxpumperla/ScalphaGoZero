@@ -55,7 +55,9 @@ object BenchmarkResult {
   def appendCsv(result: BenchmarkResult, path: String = CsvPath): Unit = {
     val file = new File(path)
     val parent = file.getParentFile
-    if (parent != null && !parent.exists()) parent.mkdirs()
+    if (parent != null && !parent.exists()) {
+      val _ = parent.mkdirs()
+    }
 
     val writeHeader = !file.exists() || file.length() == 0
     val pw = new PrintWriter(new FileWriter(file, true))

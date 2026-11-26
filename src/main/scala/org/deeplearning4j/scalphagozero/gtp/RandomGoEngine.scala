@@ -39,11 +39,12 @@ case class RandomGoEngine() extends GoEngine {
     var c: Move = Move.PASS
     var success = false
     var triesLeft = 3
-    do {
+    while ({
       c = new Move(rng.nextInt(size), rng.nextInt(size))
       success = addMove(c, player)
       triesLeft -= 1
-    } while (!success && triesLeft >= 0)
+      !success && triesLeft >= 0
+    }) ()
     if (!success) return Move.RESIGN
     c
   }

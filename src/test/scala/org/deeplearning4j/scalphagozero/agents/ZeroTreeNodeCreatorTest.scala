@@ -36,7 +36,7 @@ class ZeroTreeNodeCreatorTest extends AnyFunSpec {
       )
       assert(zeroTreeNode.totalVisitCount == 1)
 
-      val validNextMoves = List(
+      val validNextMoves = Set(
         Play(5, 1),
         Play(3, 1),
         Play(5, 5),
@@ -48,7 +48,7 @@ class ZeroTreeNodeCreatorTest extends AnyFunSpec {
         Play(2, 5),
         Play(3, 4)
       )
-      assert(zeroTreeNode.moves == validNextMoves)
+      assert(zeroTreeNode.moves.toSet == validNextMoves)
     }
 
     it("should not have a child move that is not a valid next move") {

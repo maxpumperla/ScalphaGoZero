@@ -3,15 +3,13 @@ package org.deeplearning4j.scalphagozero.app
 import org.deeplearning4j.scalphagozero.agents.ZeroAgent
 import org.deeplearning4j.scalphagozero.experience.ZeroExperienceBuffer
 import org.deeplearning4j.scalphagozero.simulation.ZeroSimulator
-import Trainer.DEFAULT_BATCH_SIZE
-
 /**
   * Run a bunch of simulations/episodes in batches, and train the model for black using what is learned from self-play.
   * @param batchSize the number of games to run before updating the model with that new knowledge.
   * @author Barry Becker
   * @author Max Pumperla
   */
-case class Trainer(batchSize: Int = DEFAULT_BATCH_SIZE) {
+case class Trainer(batchSize: Int = Trainer.DEFAULT_BATCH_SIZE) {
 
   /** Play game simulations in batches, and train the black model incrementally after each batch of simulated games. */
   def runSimulationsAndTrain(

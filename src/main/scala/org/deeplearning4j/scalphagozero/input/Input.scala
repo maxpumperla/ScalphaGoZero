@@ -17,13 +17,14 @@ case class Input() {
     println("Enter the coordinates (row,col) of where you would like to play (or P to pass, and R to resign): ")
     var text: String = ""
     var validMove: Option[Move] = None
-    do {
+    while ({
       text = scanner.nextLine()
       validMove = validator.getValidMove(text, size)
       if (validMove.isEmpty) {
         println(s""""$text" is not a valid coordinate. Try again.""")
       }
-    } while (validMove.isEmpty)
+      validMove.isEmpty
+    }) ()
 
     validMove.get
   }

@@ -42,7 +42,7 @@ by the `KerasModel` class, as [demonstrated in our tests](https://github.com/max
 
 It is possible to build a fat executable jar that can be used as a GTP client for Go front ends like [Sabaki](https://sabaki.yichuanshen.de/). First run `sbt assembly` to build the fat jar. The engine can be run as
 ```
-java -jar target/scala-2.12/ScalphaGoZero-assembly-1.0.1.jar gtp
+java -jar target/scala-3.3.9/ScalphaGoZero-assembly-1.0.1.jar gtp
 ```
 However, you should use the gtpClient.bat (on Windows) when configuring Sabaki. 
 Go to *Engines | Manage Engines* in the top menu, then add a ScalphaGoZero engine as shown here.
@@ -81,11 +81,11 @@ Results append to [`performance/benchmark-results.csv`](performance/benchmark-re
 
 Optional overrides: `--rounds`, `--episodes`, `--batch`, `--eval-games`, `--eval-rounds`, `--seed`, `--model`.
 
-### Dependencies (Phase 3)
+### Dependencies (Phase 3–4)
 
 | Component | Version | Notes |
 |-----------|---------|-------|
-| Scala | 2.12.21 | Scala 3.3 is planned in Phase 4 (enables Storch) |
+| Scala | **3.3.9** | Phase 4 LTS upgrade (enables Storch evaluation in Phase 5) |
 | DL4J / ND4J | **1.0.0-M2.1** | Latest release on Maven Central (Aug 2022). No newer stable drop exists for an in-place bump. |
 | OpenBLAS (JavaCPP) | 0.3.21-1.5.8 | Pinned to the ND4J M2.1 native line — do not bump alone |
 | sbt | 1.11.7 | |

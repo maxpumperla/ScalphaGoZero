@@ -50,7 +50,7 @@ class Demo() {
     val episodes = input.getInteger("How many episodes should we run for?", 5, 0, 3000)
     val batchSize = input.getInteger("What batch size?", 5, 2, 100)
     val trainer = Trainer(batchSize)
-    trainer.runSimulationsAndTrain(episodes, blackAgent, whiteAgent)
+    val _ = trainer.runSimulationsAndTrain(episodes, blackAgent, whiteAgent)
 
     println(">>> Training phase done! You can use black to play as an AI agent now.\n")
     if (episodes > 0)

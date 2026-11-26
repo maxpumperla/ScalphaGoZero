@@ -52,7 +52,7 @@ case class ScalphaGoEngine(
   // Create two AGZ opponents based on the same model
   private var blackZeroAgent: ZeroAgent = _
   private var whiteZeroAgent: ZeroAgent = _
-  resizeBoard(boardSize)
+  val _ = resizeBoard(boardSize)
 
   /** @return name of the robot */
   def getName: String = NAME
@@ -132,11 +132,10 @@ case class ScalphaGoEngine(
     */
   def nextMove(player: Player): org.lisoft.gonector.Move = {
     assert(game != null, "Game object is not yet initialized.")
-    val selectedMove = player match {
-      case Player.BLACK => blackZeroAgent.selectMove(game)
-      case Player.WHITE => whiteZeroAgent.selectMove(game)
-      case _            => throw new IllegalArgumentException("unexpected player: " + player)
-    }
+    val selectedMove =
+      if (player == Player.BLACK) blackZeroAgent.selectMove(game)
+      else if (player == Player.WHITE) whiteZeroAgent.selectMove(game)
+      else throw new IllegalArgumentException("unexpected player: " + player)
     import org.deeplearning4j.scalphagozero.board
     val nextMove = selectedMove match {
       case board.Move.Pass    => org.lisoft.gonector.Move.PASS

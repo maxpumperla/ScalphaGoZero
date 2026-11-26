@@ -38,7 +38,13 @@ class ZeroTreeNode(
       }
   }
 
-  def moves: List[Move] = branches.keys.toList
+  /** Moves in stable board order (not HashMap iteration order). */
+  def moves: List[Move] =
+    branches.keys.toList.sortBy {
+      case Move.Play(p) => (0, p.row, p.col)
+      case Move.Pass    => (1, 0, 0)
+      case Move.Resign  => (2, 0, 0)
+    }
 
   def addChild(move: Move, childNode: ZeroTreeNode): Unit = children += (move -> childNode)
 
@@ -72,7 +78,7 @@ class ZeroTreeNode(
     */
   override def toString: String = toString("")
   def toString(indent: String): String = {
-    var s = indent + gameState.nextPlayer.other + " " + lastMove + " totVisits:" + totalVisitCount +
+    var s = indent + gameState.nextPlayer.other.toString + " " + lastMove + " totVisits:" + totalVisitCount +
       " val:" + value + " numkids:" + children.size + "\n"
 
     //s += indent + " (" + branches.mkString(", ") + " )\n"

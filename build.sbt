@@ -7,8 +7,8 @@ licenses += "Apache License, Version 2.0" -> url("http://www.apache.org/licenses
 scalafmtOnCompile := false
 Compile / run / connectInput := true
 
-// Scala 2.12.18+ needed for JDK 17/21/25. Language jump to Scala 3.3 is Phase 4.
-scalaVersion := "2.12.21"
+// Phase 4: Scala 3.3 LTS (required for Storch evaluation in Phase 5)
+scalaVersion := "3.3.9"
 
 ThisBuild / assemblyMergeStrategy := {
   case PathList("META-INF", "MANIFEST.MF") => MergeStrategy.discard
@@ -21,10 +21,8 @@ ThisBuild / assemblyMergeStrategy := {
 // JCenter is gone; gonector is not on Maven Central — use a public JCenter mirror.
 resolvers += "Aliyun Maven" at "https://maven.aliyun.com/repository/public"
 
-// Phase 3 finding: 1.0.0-M2.1 is still the latest DL4J/ND4J release on Maven Central
-// (published 2022-08). No newer stable artifact exists to upgrade to in-place.
+// Phase 3 finding: 1.0.0-M2.1 is still the latest DL4J/ND4J release on Maven Central.
 // OpenBLAS must stay on the JavaCPP line bundled with this ND4J release (1.5.8).
-// GPU (#26): swap nd4j-native for nd4j-cuda-11.6 / 12.x platform artifacts when on NVIDIA hosts.
 lazy val dl4jVersion = "1.0.0-M2.1"
 lazy val openblasVersion = "0.3.21-1.5.8"
 lazy val nativeClassifier: String = {
@@ -43,10 +41,6 @@ lazy val dl4j = Seq(
   "org.bytedeco" % "openblas" % openblasVersion classifier nativeClassifier
 )
 
-// Java agent needed for ObjectSizer (falls back gracefully on JDK module blocks)
-enablePlugins(JavaAgent)
-javaAgents += "org.spire-math" % "clouseau_2.12" % "0.2.2" % "compile;runtime"
-
 val main = Some("org.deeplearning4j.scalphagozero.app.ScalphaGoZero")
 Compile / run / mainClass := main
 assembly / mainClass := main
@@ -56,18 +50,15 @@ libraryDependencies ++= Seq(
   // Stay on logback 1.2.x to avoid forcing SLF4J 2.x against DL4J's transitive SLF4J 1.7
   "ch.qos.logback" % "logback-classic" % "1.2.13",
   "org.li-soft.gonector" % "gonector" % "1.1.1", // GTP (JCenter mirror only)
-  "org.spire-math" % "clouseau_2.12" % "0.2.2", // ObjectSizer
-  "org.scalatest" %% "scalatest" % "3.2.20" % Test
+  "org.scalatest" %% "scalatest" % "3.2.18" % Test
 ) ++ dl4j
 
 lazy val jvmOpenFlags = Seq(
-  // Allow clouseau ObjectSizer reflective access on JDK 16+
   "--add-opens=java.base/java.util=ALL-UNNAMED",
   "--add-opens=java.base/java.lang=ALL-UNNAMED",
   "--add-opens=java.base/java.lang.reflect=ALL-UNNAMED",
   "--add-opens=java.base/java.nio=ALL-UNNAMED",
   "--add-opens=java.base/sun.nio.ch=ALL-UNNAMED",
-  // ND4J/JavaCPP native access on JDK 22+
   "--enable-native-access=ALL-UNNAMED"
 )
 
@@ -76,7 +67,7 @@ Compile / run / javaOptions ++= Seq(
   "-Xms2G",
   "-Xmx8G",
   "-Dorg.bytedeco.javacpp.maxbytes=2G",
-  "-Dorg.bytedeco.javacpp.maxphysicalbytes=11G" // Xmx + maxbytes + eps
+  "-Dorg.bytedeco.javacpp.maxphysicalbytes=11G"
 ) ++ jvmOpenFlags
 
 Test / fork := true
@@ -86,6 +77,10 @@ Test / javaOptions ++= Seq(
   "-Dorg.bytedeco.javacpp.maxbytes=512M",
   "-Dorg.bytedeco.javacpp.maxphysicalbytes=3G"
 ) ++ jvmOpenFlags
+
+// ScalaTest assert returns Assertion; multi-assert `it` blocks trip -Wnonunit-statement under tpolecat.
+import org.typelevel.scalacoptions.ScalacOptions
+Test / tpolecatExcludeOptions += ScalacOptions.warnNonUnitStatement
 
 pomExtra :=
   <url>https://github.com/barrybecker4/ScalphaGoZero</url>

@@ -49,19 +49,17 @@ class ZeroTreeNodeTest extends AnyFunSpec {
       }
     }
     it("has moves") {
-      val expMoves =
-        List(
-          Play(5, 1),
-          Play(3, 1),
-          Play(5, 5),
-          Play(4, 5),
-          Play(1, 5),
-          Move.Pass,
-          Play(2, 5),
-          Play(3, 4)
-        )
-      assert(node.moves == expMoves)
-
+      val expMoves = Set(
+        Play(5, 1),
+        Play(3, 1),
+        Play(5, 5),
+        Play(4, 5),
+        Play(1, 5),
+        Move.Pass,
+        Play(2, 5),
+        Play(3, 4)
+      )
+      assert(node.moves.toSet == expMoves)
     }
     it("has child") {
       assert(node.getChild(Play(3, 1)).isEmpty)
@@ -75,9 +73,8 @@ class ZeroTreeNodeTest extends AnyFunSpec {
       assert(node.expectedValue(m) == 0.37) // avg of .25 and .49
     }
     it("serialized") {
-      assertResult(strip("WhitePlayer None totVisits:3 val:0.5 numkids:0\n")) {
-        node.toString()
-      }
+      // Avoid toString(): Scala 3 + Scalactic overload resolves to Equalizer.toString
+      assert(node.toString == "WhitePlayer None totVisits:3 val:0.5 numkids:0\n")
     }
 
     it("recordVisit on an unknown move only bumps totalVisitCount") {
@@ -141,15 +138,13 @@ class ZeroTreeNodeTest extends AnyFunSpec {
       }
     }
     it("has moves") {
-      val expMoves =
-        List(
-          Play(Point(5, 5)),
-          Play(Point(4, 5)),
-          Move.Pass,
-          Play(Point(3, 4))
-        )
-      assert(node.moves == expMoves)
-
+      val expMoves = Set(
+        Play(Point(5, 5)),
+        Play(Point(4, 5)),
+        Move.Pass,
+        Play(Point(3, 4))
+      )
+      assert(node.moves.toSet == expMoves)
     }
     it("has child") {
       assert(node.getChild(Play(2, 5)).isEmpty)
@@ -167,13 +162,11 @@ class ZeroTreeNodeTest extends AnyFunSpec {
     }
 
     it("serialized") {
-      assertResult(
-        strip("""BlackPlayer None totVisits:1 val:0.5 numkids:1
+      assert(
+        strip(parentNode.toString) == strip("""BlackPlayer None totVisits:1 val:0.5 numkids:1
           |  WhitePlayer Some(Play(2,5)) totVisits:4 val:0.6 numkids:0
           |""")
-      ) {
-        strip(parentNode.toString())
-      }
+      )
     }
   }
 

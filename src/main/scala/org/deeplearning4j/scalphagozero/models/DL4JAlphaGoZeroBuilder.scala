@@ -13,7 +13,7 @@ import org.deeplearning4j.nn.conf.{
 }
 import org.deeplearning4j.nn.weights.WeightInit
 import org.nd4j.linalg.learning.config.Sgd
-import scala.collection.JavaConverters._
+import scala.jdk.CollectionConverters._
 import org.deeplearning4j.nn.conf.layers.OutputLayer
 import org.nd4j.linalg.activations.Activation
 import org.nd4j.linalg.lossfunctions.LossFunctions

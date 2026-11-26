@@ -8,7 +8,7 @@ import org.nd4j.linalg.api.ndarray.INDArray
 import org.nd4j.linalg.factory.Nd4j
 
 import scala.util.Random
-import ZeroAgent.{ DEBUG, RND, getMemMB }
+import ZeroAgent.{ DEBUG, getMemMB }
 import org.deeplearning4j.scalphagozero.util.ObjectSizer
 
 /**
@@ -123,11 +123,8 @@ class ZeroAgent(
     if (validMoves.isEmpty) Move.Pass
     else {
       val movesWithVisitCounts = validMoves.map(m => (m, root.visitCount(m)))
-      //println("moves : " + movesWithVisitCounts.mkString(", "))
-      val maxVisits = movesWithVisitCounts.maxBy(_._2)._2
-      val maxVisitMoves = movesWithVisitCounts.filter(_._2 == maxVisits)
-      if (maxVisitMoves.isEmpty) Move.Pass
-      else maxVisitMoves(rand.nextInt(maxVisitMoves.length))._1
+      // Visit count first; encodeMove breaks ties so HashMap iteration order cannot change play.
+      movesWithVisitCounts.maxBy { case (m, visits) => (visits, encoder.encodeMove(m)) }._1
     }
 
   /**
@@ -152,9 +149,9 @@ class ZeroAgent(
       //if (DEBUG) println(s"There are no moves for ${node.gameState.nextPlayer} from this position.")
       Move.Pass
     } else {
-      val movesWithScore = node.moves
-        .map(m => (m, scoreBranch(m)))
-      movesWithScore.maxBy(_._2)._1
+      val movesWithScore = node.moves.map(m => (m, scoreBranch(m)))
+      // Tie-break on encoded move index so HashMap iteration order (Scala 2 vs 3) cannot change play.
+      movesWithScore.maxBy { case (m, score) => (score, encoder.encodeMove(m)) }._1
     }
   }
 

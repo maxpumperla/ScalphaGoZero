@@ -42,13 +42,14 @@ final class ZeroEncoder(boardSize: Int) extends Encoder(boardSize, 11) {
 
         goString match {
           case None =>
-            if (gameState.doesMoveViolateKo(nextPlayer, Move.Play(p)))
-              tensor.put(Array(10, row, col), Nd4j.scalar(1))
+            if (gameState.doesMoveViolateKo(nextPlayer, Move.Play(p))) {
+              val _ = tensor.put(Array(10, row, col), Nd4j.scalar(1))
+            }
           case Some(string) =>
             var libertyPlane = Math.min(4, string.numLiberties) - 1
             if (string.player == nextPlayer)
               libertyPlane += 4
-            tensor.put(Array(libertyPlane, row, col), Nd4j.scalar(1))
+            val _ = tensor.put(Array(libertyPlane, row, col), Nd4j.scalar(1))
         }
       }
     }

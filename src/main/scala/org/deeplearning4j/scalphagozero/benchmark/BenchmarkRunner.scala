@@ -62,7 +62,7 @@ class BenchmarkRunner(config: BenchmarkConfig) {
       configName = config.name,
       scalphaGoVersion = BenchmarkRunner.ProjectVersion,
       gitSha = BenchmarkRunner.gitSha,
-      scalaVersion = util.Properties.versionNumberString,
+      scalaVersion = BenchmarkRunner.ScalaVersion,
       nd4jVersion = BenchmarkRunner.Nd4jVersion,
       os = s"${System.getProperty("os.name")} ${System.getProperty("os.arch")}",
       cpu = Option(System.getenv("PROCESSOR_IDENTIFIER"))
@@ -86,7 +86,7 @@ class BenchmarkRunner(config: BenchmarkConfig) {
       challengerWins = strength.challengerWins,
       opponentWins = strength.opponentWins,
       strengthWinRate = strength.winRate,
-      notes = "phase0-baseline;quiet-selfplay"
+      notes = "phase4-scala3;quiet-selfplay"
     )
 
     BenchmarkResult.appendCsv(result)
@@ -131,6 +131,8 @@ class BenchmarkRunner(config: BenchmarkConfig) {
 
 object BenchmarkRunner {
   val ProjectVersion = "1.0.1"
+  /** Must match `scalaVersion` in build.sbt (not util.Properties — that reports the 2.13 stdlib under Scala 3). */
+  val ScalaVersion = "3.3.9"
   /** Must match `dl4jVersion` in build.sbt (latest published DL4J/ND4J as of Phase 3). */
   val Nd4jVersion = "1.0.0-M2.1"
 

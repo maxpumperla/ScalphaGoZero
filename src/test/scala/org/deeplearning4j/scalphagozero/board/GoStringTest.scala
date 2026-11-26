@@ -24,9 +24,8 @@ class GoStringTest extends AnyFunSpec {
       val goString = GoString(BlackPlayer, stones, liberties)
 
       assertResult(4) { goString.numLiberties }
-      assertResult("GoString(BlackPlayer,Set(Point(2,2)),Set(Point(1,2), Point(3,2), Point(2,1), Point(2,3)))") {
-        goString.toString
-      }
+      assert(goString.stones == Set(Point(2, 2)))
+      assert(goString.liberties == Set(Point(1, 2), Point(3, 2), Point(2, 1), Point(2, 3)))
     }
   }
 
@@ -86,11 +85,17 @@ class GoStringTest extends AnyFunSpec {
       assertResult(4) { goString2.numLiberties }
       val mergedString = goString1.mergedWith(goString2)
       assertResult(6) { mergedString.numLiberties }
-      assertResult(
-        "GoString(BlackPlayer,Set(Point(2,2), Point(2,3)),Set(Point(3,2), Point(1,3), Point(2,4), Point(3,3), Point(1,2), Point(2,1)))"
-      ) {
-        mergedString.toString
-      }
+      assert(mergedString.stones == Set(Point(2, 2), Point(2, 3)))
+      assert(
+        mergedString.liberties == Set(
+          Point(3, 2),
+          Point(1, 3),
+          Point(2, 4),
+          Point(3, 3),
+          Point(1, 2),
+          Point(2, 1)
+        )
+      )
     }
   }
 

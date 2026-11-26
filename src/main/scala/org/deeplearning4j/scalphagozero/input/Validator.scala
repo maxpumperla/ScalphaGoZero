@@ -14,12 +14,11 @@ case class Validator() {
     text match {
       case "P" | "p" => Some(Move.Pass)
       case "R" | "r" => Some(Move.Resign)
-      case s: String =>
+      case s =>
         try getValidPlay(s, size)
         catch {
           case _: Throwable => None
         }
-      case _ => None
     }
 
   private def getValidPlay(s: String, size: Int): Option[Move] = {

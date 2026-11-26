@@ -84,13 +84,13 @@ object ZeroSimulator {
 
       if (game.isValidMove(nextMove)) {
         invalidStreak = 0
-        if (verbose) println(game.nextPlayer + " " + nextMove.toString)
+        if (verbose) println(game.nextPlayer.toString + " " + nextMove.toString)
         game = game.applyMove(nextMove)
         if (verbose) println(game.board)
       } else {
         invalidStreak += 1
         if (verbose)
-          println(game.nextPlayer + " made an invalid move: " + nextMove + ". Try again.")
+          println(game.nextPlayer.toString + " made an invalid move: " + nextMove.toString + ". Try again.")
         // Avoid hanging the benchmark if an agent repeatedly returns illegal moves.
         if (invalidStreak >= 5) {
           if (verbose) println("Too many invalid moves; forcing pass.")

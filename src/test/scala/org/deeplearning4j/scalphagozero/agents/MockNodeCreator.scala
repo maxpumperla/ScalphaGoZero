@@ -34,7 +34,7 @@ class MockNodeCreator extends ZeroTreeNodeCreator(null, null) {
           abuf.append(m)
         }
       }
-    abuf
+    abuf.toSeq
   }
 
 }
