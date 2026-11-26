@@ -1,6 +1,6 @@
 package org.deeplearning4j.scalphagozero.agents
 
-import org.deeplearning4j.scalphagozero.board.{ BlackPlayer, GameState, GoBoard }
+import org.deeplearning4j.scalphagozero.board.{ BlackPlayer, GameState, GoBoard, Move }
 import org.deeplearning4j.scalphagozero.board.Move.Play
 import org.deeplearning4j.scalphagozero.encoders.ZeroEncoder
 import org.scalatest.funspec.AnyFunSpec
@@ -23,8 +23,8 @@ class ZeroAgentTest extends AnyFunSpec {
     val move = zeroAgent.selectMove(gameState)
 
     it("should have selected move") {
-      // Deterministic under Scala 3 HashMap order + frozen Storch test checkpoint
-      assert(move == Play(4, 3))
+      // Deterministic under frozen Storch test checkpoint + visit argmax (Pass now legal)
+      assert(move == Move.Pass)
     }
   }
 

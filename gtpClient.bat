@@ -1,2 +1,1 @@
-@echo off
-java -jar target/scala-2.12/ScalphaGoZero-assembly-1.0.1.jar gtp
+java -jar target/scala-3.6.4/ScalphaGoZero-assembly-1.1.0.jar gtp

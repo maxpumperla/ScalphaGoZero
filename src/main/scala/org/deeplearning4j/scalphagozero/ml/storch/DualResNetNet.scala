@@ -30,13 +30,13 @@ final class DualResNetNet(
   private val policyBn = register(nn.BatchNorm2d(2))
   private val policyFc = register(nn.Linear(2 * boardSize * boardSize, numMoves))
 
-  // Value head: 256 → 1 plane → dense 256 → 1 (sigmoid applied outside)
+  // Value head: 256 → 1 plane → dense 256 → 1 (tanh applied outside → [-1, 1])
   private val valueConv = register(nn.Conv2d(channels, 1, kernel_size = 1, stride = 1, padding = 0, bias = false))
   private val valueBn = register(nn.BatchNorm2d(1))
   private val valueFc1 = register(nn.Linear(boardSize * boardSize, channels))
   private val valueFc2 = register(nn.Linear(channels, 1))
 
-  /** @return (policyLogits [N,numMoves], valueLogits [N,1] before sigmoid) */
+  /** @return (policyLogits [N,numMoves], valueLogits [N,1] before tanh) */
   def forward(x: Tensor[Float32]): (Tensor[Float32], Tensor[Float32]) = {
     var h = F.relu(stemBn(stemConv(x)))
     residualBlocks.foreach { b =>

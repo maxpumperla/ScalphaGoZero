@@ -32,8 +32,8 @@ object StrengthProxy {
       val blackModel = if (challengerAsBlack) challengerModel else opponentModel
       val whiteModel = if (challengerAsBlack) opponentModel else challengerModel
 
-      val blackAgent = new ZeroAgent(blackModel, encoder, roundsPerMove, rand = new Random(rnd.nextLong()))
-      val whiteAgent = new ZeroAgent(whiteModel, encoder, roundsPerMove, rand = new Random(rnd.nextLong()))
+      val blackAgent = ZeroAgent.forEval(blackModel, encoder, roundsPerMove, rand = new Random(rnd.nextLong()))
+      val whiteAgent = ZeroAgent.forEval(whiteModel, encoder, roundsPerMove, rand = new Random(rnd.nextLong()))
 
       val result =
         ZeroSimulator.simulateGame(blackAgent, whiteAgent, encoder.boardSize, DEFAULT_KOMI, verbose = false)

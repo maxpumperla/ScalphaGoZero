@@ -19,7 +19,7 @@ class ZeroAgentSelectBranchTest extends AnyFunSpec {
   private val encoder = ZeroEncoder(5)
   private val dummyModel: PolicyValueModel = new PolicyValueModel {
     override def predict(state: Array[Float], shape: Array[Int]): Prediction =
-      Prediction(Array.fill(encoder.numMoves)(0.0), 0.5)
+      Prediction(Array.fill(encoder.numMoves)(0.0), 0.0)
     override def fit(batch: TrainingBatch): Unit = ()
     override def save(path: Path): Unit = ()
   }

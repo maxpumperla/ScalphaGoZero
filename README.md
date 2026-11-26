@@ -35,7 +35,7 @@ sbt "runMain org.deeplearning4j.scalphagozero.app.GenerateStorchCheckpoints"
 
 It is possible to build a fat executable jar that can be used as a GTP client for Go front ends like [Sabaki](https://sabaki.yichuanshen.de/). First run `sbt assembly` to build the fat jar. The engine can be run as
 ```
-java -jar target/scala-3.6.4/ScalphaGoZero-assembly-1.0.1.jar gtp
+java -jar target/scala-3.6.4/ScalphaGoZero-assembly-1.1.0.jar gtp
 ```
 However, you should use the gtpClient.bat (on Windows) when configuring Sabaki.
 Go to *Engines | Manage Engines* in the top menu, then add a ScalphaGoZero engine as shown here.
@@ -80,6 +80,11 @@ Env: `SCALPHAGO_ML_BACKEND` (default `storch`).
 Agents/GTP talk to [`PolicyValueModel`](src/main/scala/org/deeplearning4j/scalphagozero/ml/PolicyValueModel.scala).
 The default (and only) runtime backend is **Storch** (`*.storch` checkpoints under `models/`).
 DL4J was removed from the classpath after a Storch-first spike; see [`docs/ml-backend-decision.md`](docs/ml-backend-decision.md).
+
+### AGZ fidelity (1.1.0)
+
+MCTS uses network-value leaves by default, Dirichlet noise + temperature on self-play, and a tanh value head in [-1, 1].
+See the pass/fail matrix in [`docs/agz-fidelity.md`](docs/agz-fidelity.md).
 
 ### Dependencies (Phase 5–6)
 

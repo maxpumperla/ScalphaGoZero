@@ -31,11 +31,11 @@ class Demo() {
     val encoder = ZeroEncoder(size)
     val model = getModel(numLayers, encoder)
     println("The initial size of the model is: " + ObjectSizer.getSizeKB(model))
-    val roundsPerMove = input.getInteger("How many rounds of MC playouts per move?", 100, 1, 1000)
+    val roundsPerMove = input.getInteger("How many MCTS rounds per move?", 100, 1, 1000)
 
     val rnd = new Random(1)
-    val blackAgent = new ZeroAgent(model, encoder, roundsPerMove, rand = rnd)
-    val whiteAgent = new ZeroAgent(model, encoder, roundsPerMove, rand = rnd)
+    val blackAgent = ZeroAgent.forSelfPlay(model, encoder, roundsPerMove, rand = rnd)
+    val whiteAgent = ZeroAgent.forSelfPlay(model, encoder, roundsPerMove, rand = rnd)
 
     val episodes = input.getInteger("How many episodes should we run for?", 5, 0, 3000)
     val batchSize = input.getInteger("What batch size?", 5, 2, 100)

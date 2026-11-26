@@ -30,8 +30,9 @@ class BenchmarkRunner(config: BenchmarkConfig) {
     val opponentModel = loadFrozenOpponent(encoder)
 
     val rnd = new Random(config.seed)
-    val blackAgent = new ZeroAgent(trainModel, encoder, config.roundsPerMove, rand = rnd)
-    val whiteAgent = new ZeroAgent(trainModel, encoder, config.roundsPerMove, rand = new Random(config.seed + 1))
+    val blackAgent = ZeroAgent.forSelfPlay(trainModel, encoder, config.roundsPerMove, rand = rnd)
+    val whiteAgent =
+      ZeroAgent.forSelfPlay(trainModel, encoder, config.roundsPerMove, rand = new Random(config.seed + 1))
 
     val trainer = Trainer(config.batchSize)
     val trainStats = trainer.runSimulationsAndTrain(config.episodes, blackAgent, whiteAgent, verbose = false)
@@ -86,7 +87,7 @@ class BenchmarkRunner(config: BenchmarkConfig) {
       challengerWins = strength.challengerWins,
       opponentWins = strength.opponentWins,
       strengthWinRate = strength.winRate,
-      notes = s"phase6-storch-migration;backend=$backend;quiet-selfplay"
+      notes = s"phase7-agz-fidelity;backend=$backend;quiet-selfplay"
     )
 
     BenchmarkResult.appendCsv(result)
@@ -125,12 +126,12 @@ class BenchmarkRunner(config: BenchmarkConfig) {
 }
 
 object BenchmarkRunner {
-  val ProjectVersion = "1.0.1"
+  val ProjectVersion = "1.1.0"
   /** Must match `scalaVersion` in build.sbt (not util.Properties — that reports the 2.13 stdlib under Scala 3). */
   val ScalaVersion = "3.6.4"
   /** Must match `storchVersion` in build.sbt (Maven Central storch_core line). */
   val StorchVersion = "0.7.6-1.5.12"
-  @deprecated("Use StorchVersion", "1.0.1")
+  @deprecated("Use StorchVersion", "1.1.0")
   val Nd4jVersion = StorchVersion
 
   def gitSha: String =

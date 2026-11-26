@@ -16,7 +16,7 @@ import scala.util.Random
 object ScalphaGoEngine {
   val DEBUG = false
   val NAME = "ScalphaGoZero"
-  val VERSION = "1.0.1"
+  val VERSION = "1.1.0"
   val DEFAULT_SIZE = 5
 
   private val ROUNDS_PER_MOVE = 100
@@ -73,8 +73,8 @@ case class ScalphaGoEngine(
         modelLoadedForSize = boardSize
       }
 
-      blackZeroAgent = new ZeroAgent(model, encoder, roundsPerMove, rand = rnd)
-      whiteZeroAgent = new ZeroAgent(model, encoder, roundsPerMove, rand = rnd)
+      blackZeroAgent = ZeroAgent.forEval(model, encoder, roundsPerMove, rand = rnd)
+      whiteZeroAgent = ZeroAgent.forEval(model, encoder, roundsPerMove, rand = rnd)
 
       newGame()
       true

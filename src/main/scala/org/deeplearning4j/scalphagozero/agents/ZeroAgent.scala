@@ -10,23 +10,30 @@ import scala.util.Random
 import ZeroAgent.{ DEBUG, getMemMB }
 
 /**
-  * AlphaGo Zero agent, main workhorse of this project. ZeroAgent implements the characteristic combination of
-  * tree search with reinforcement learning that lead to breakthrough results for the game of Go (AlphaGo Zero)
-  * and other board games like chess (Alpha Zero).
+  * AlphaGo Zero agent: MCTS + policy/value network.
   *
-  * @param model         policy/value network (backend-neutral)
-  * @param encoder       ZeroEncoder instance to feed data into the model
-  * @param roundsPerMove roll-outs per move
-  * @param c             constant to multiply score by (defaults to 2.0)
-  * @author Max Pumperla
-  * @author Barry Becker
+  * @param model             policy/value network (backend-neutral)
+  * @param encoder           ZeroEncoder instance to feed data into the model
+  * @param roundsPerMove     MCTS simulations per move
+  * @param c                 PUCT exploration constant (defaults to 2.0)
+  * @param rand              RNG for Dirichlet / temperature sampling
+  * @param useMcPlayout      if true, use MonteCarloPlayer at leaves (legacy A/B); default network value
+  * @param dirichletEpsilon  root noise mix weight (0 = off; self-play uses 0.25)
+  * @param dirichletAlpha    symmetric Dirichlet concentration
+  * @param temperatureMoves  plies using visit^(1/τ) sampling; then argmax
+  * @param temperature       τ for early-move sampling (typically 1.0)
   */
 class ZeroAgent(
     val model: PolicyValueModel,
     val encoder: ZeroEncoder,
     val roundsPerMove: Int = 100,
     val c: Double = 2.0,
-    val rand: Random = RND
+    val rand: Random = RND,
+    val useMcPlayout: Boolean = false,
+    val dirichletEpsilon: Double = 0.0,
+    val dirichletAlpha: Double = 0.03,
+    val temperatureMoves: Int = 0,
+    val temperature: Double = 1.0
 ) extends Agent {
 
   var collector: ZeroExperienceCollector = new ZeroExperienceCollector()
@@ -46,6 +53,8 @@ class ZeroAgent(
       startTime = System.currentTimeMillis()
     }
     val root = nodeCreator.createNode(gameState)
+    if (dirichletEpsilon > 0.0)
+      root.applyDirichletNoise(dirichletEpsilon, dirichletAlpha, rand)
 
     for (_ <- 0 until roundsPerMove) {
       var node: Option[ZeroTreeNode] = Some(root)
@@ -60,9 +69,8 @@ class ZeroAgent(
       var move: Option[Move] = Some(nextMove)
 
       var value =
-        if (nextMove != Move.Pass && !node.get.gameState.lastMove.contains(Move.Pass))
-          -childNode.value
-        else -mcPlayer.valueFromMCPlayout(childNode)
+        if (useMcPlayout) -mcPlayer.valueFromMCPlayout(childNode)
+        else -childNode.value
 
       while (node.isDefined && move.isDefined) {
         node.get.recordVisit(move.get, value)
@@ -74,8 +82,9 @@ class ZeroAgent(
 
     recordVisitCounts(root)
 
-    val validMoves = root.moves.filter(m => m != Move.Pass && gameState.isValidMove(m))
-    val selected = selectValidNextMove(validMoves, root)
+    val validMoves = root.moves.filter(gameState.isValidMove)
+    val ply = ZeroAgent.plyCount(gameState)
+    val selected = selectValidNextMove(validMoves, root, ply)
     if (DEBUG) {
       println("totalVisitCt = " + root.totalVisitCount)
       println("Selected " + selected + " from these valid moves:  ")
@@ -100,9 +109,15 @@ class ZeroAgent(
     collector.recordDecision(rootStateTensor, visitCounts)
   }
 
-  private def selectValidNextMove(validMoves: Seq[Move], root: ZeroTreeNode): Move =
+  private def selectValidNextMove(validMoves: Seq[Move], root: ZeroTreeNode, ply: Int): Move =
     if (validMoves.isEmpty) Move.Pass
-    else {
+    else if (ply < temperatureMoves && temperature > 1e-12) {
+      val weights = validMoves.map { m =>
+        math.pow(math.max(root.visitCount(m).toDouble, 0.0), 1.0 / temperature)
+      }.toArray
+      val idx = ProbabilityDistribution(weights, rand).selectRandomIdx()
+      validMoves(idx)
+    } else {
       val movesWithVisitCounts = validMoves.map(m => (m, root.visitCount(m)))
       movesWithVisitCounts.maxBy { case (m, visits) => (visits, encoder.encodeMove(m)) }._1
     }
@@ -171,4 +186,55 @@ object ZeroAgent {
   private val DEBUG = false
   private val RND = new Random(1)
   private def getMemMB: Long = Runtime.getRuntime.freeMemory() / 1000000
+
+  /** Number of moves already played (root ply = 0). */
+  def plyCount(gameState: GameState): Int = {
+    var n = 0
+    var prev = gameState.previousState
+    while (prev.isDefined) {
+      n += 1
+      prev = prev.get.previousState
+    }
+    n
+  }
+
+  /** Self-play exploration defaults (Dirichlet + early temperature). */
+  def forSelfPlay(
+      model: PolicyValueModel,
+      encoder: ZeroEncoder,
+      roundsPerMove: Int,
+      rand: Random = new Random(),
+      c: Double = 2.0,
+      useMcPlayout: Boolean = false
+  ): ZeroAgent =
+    new ZeroAgent(
+      model = model,
+      encoder = encoder,
+      roundsPerMove = roundsPerMove,
+      c = c,
+      rand = rand,
+      useMcPlayout = useMcPlayout,
+      dirichletEpsilon = 0.25,
+      dirichletAlpha = 10.0 / encoder.numMoves,
+      temperatureMoves = encoder.boardSize,
+      temperature = 1.0
+    )
+
+  /** Eval / GTP: no Dirichlet, argmax visits. */
+  def forEval(
+      model: PolicyValueModel,
+      encoder: ZeroEncoder,
+      roundsPerMove: Int,
+      rand: Random = new Random(),
+      c: Double = 2.0,
+      useMcPlayout: Boolean = false
+  ): ZeroAgent =
+    new ZeroAgent(
+      model = model,
+      encoder = encoder,
+      roundsPerMove = roundsPerMove,
+      c = c,
+      rand = rand,
+      useMcPlayout = useMcPlayout
+    )
 }

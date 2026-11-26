@@ -74,6 +74,27 @@ class ZeroTreeNode(
   def visitCount(move: Move): Int = if (branches.contains(move)) branches(move).visitCount else 0
 
   /**
+    * Mix Dirichlet noise into root priors: P' = (1-ε)P + ε·Dir(α).
+    * Renormalizes so branch priors sum to 1. No-op when there are no branches.
+    */
+  def applyDirichletNoise(epsilon: Double, alpha: Double, rnd: scala.util.Random): Unit = {
+    val ms = moves
+    if (ms.isEmpty || epsilon <= 0.0) return
+    val noise = Dirichlet.sample(alpha, ms.size, rnd)
+    ms.zipWithIndex.foreach { case (m, i) =>
+      val b = branches(m)
+      branches += (m -> b.copy(prior = (1.0 - epsilon) * b.prior + epsilon * noise(i)))
+    }
+    val sum = ms.map(prior).sum
+    if (sum > 0.0) {
+      ms.foreach { m =>
+        val b = branches(m)
+        branches += (m -> b.copy(prior = b.prior / sum))
+      }
+    }
+  }
+
+  /**
     * @return the tree serialized with pre-order traversal
     */
   override def toString: String = toString("")

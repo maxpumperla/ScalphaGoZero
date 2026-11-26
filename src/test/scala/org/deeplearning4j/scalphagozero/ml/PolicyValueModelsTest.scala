@@ -28,6 +28,7 @@ class PolicyValueModelsTest extends AnyFunSpec {
       val pred = m.predict(state, Array(1, 11, 5, 5))
       assert(pred.policy.length == 26)
       assert(!pred.value.isNaN)
+      assert(pred.value >= -1.0 && pred.value <= 1.0)
       assert(pred.policy.forall(p => !p.isNaN))
     }
 

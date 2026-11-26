@@ -37,8 +37,9 @@ object IntegrationFixtures {
   ): (ZeroEncoder, ZeroAgent, ZeroAgent, PolicyValueModel) = {
     val encoder = ZeroEncoder(5)
     val model = loadTestModel()
-    val black = new ZeroAgent(model, encoder, roundsPerMove, rand = new Random(seed))
-    val white = new ZeroAgent(model, encoder, roundsPerMove, rand = new Random(seed + 1))
+    // Eval settings for deterministic integration smokes; Demo/Benchmark use forSelfPlay.
+    val black = ZeroAgent.forEval(model, encoder, roundsPerMove, rand = new Random(seed))
+    val white = ZeroAgent.forEval(model, encoder, roundsPerMove, rand = new Random(seed + 1))
     (encoder, black, white, model)
   }
 

@@ -25,7 +25,7 @@ final class StorchPolicyValueModel private (
       val x = toTensor(state, shape)
       val (policyLogits, valueLogits) = net.forward(x)
       val policy = F.softmax(policyLogits, dim = 1).toArray.map(_.asInstanceOf[Number].doubleValue())
-      val value = torch.sigmoid(valueLogits).item().asInstanceOf[Number].doubleValue()
+      val value = torch.tanh(valueLogits).item().asInstanceOf[Number].doubleValue()
       Prediction(policy, value)
     }
 
@@ -43,7 +43,7 @@ final class StorchPolicyValueModel private (
       val logProbs = F.log_softmax(policyLogits, dim = 1)
       // Soft cross-entropy: -sum(π * log p) / N
       val policyLoss = -(policyTarget * logProbs).sum() / n.toDouble
-      val valuePred = torch.sigmoid(valueLogits)
+      val valuePred = torch.tanh(valueLogits)
       val valueLoss = F.mse_loss(valuePred, valueTarget)
       val loss = policyLoss + valueLoss
       loss.backward()
