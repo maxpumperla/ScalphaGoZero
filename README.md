@@ -81,6 +81,18 @@ Results append to [`performance/benchmark-results.csv`](performance/benchmark-re
 
 Optional overrides: `--rounds`, `--episodes`, `--batch`, `--eval-games`, `--eval-rounds`, `--seed`, `--model`.
 
+### Dependencies (Phase 3)
+
+| Component | Version | Notes |
+|-----------|---------|-------|
+| Scala | 2.12.21 | Scala 3.3 is planned in Phase 4 (enables Storch) |
+| DL4J / ND4J | **1.0.0-M2.1** | Latest release on Maven Central (Aug 2022). No newer stable drop exists for an in-place bump. |
+| OpenBLAS (JavaCPP) | 0.3.21-1.5.8 | Pinned to the ND4J M2.1 native line — do not bump alone |
+| sbt | 1.11.7 | |
+| Logback | 1.2.13 | Kept on 1.2.x to avoid SLF4J 2.x clash with DL4J |
+
+GPU training (#26) needs an NVIDIA host and swapping `nd4j-native` for the matching `nd4j-cuda-*` artifacts; Apple Silicon remains CPU-only for DL4J.
+
 ## Core Concepts
 
 Quite a few concepts are needed to build an AlphaGoZero system, ScalphaGoZero is intended

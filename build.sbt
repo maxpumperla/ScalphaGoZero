@@ -7,8 +7,8 @@ licenses += "Apache License, Version 2.0" -> url("http://www.apache.org/licenses
 scalafmtOnCompile := false
 Compile / run / connectInput := true
 
-// Scala 2.12.18+ needed for JDK 17/21; sbt 1.3 era 2.12.6 cannot read modern JDK classfiles
-scalaVersion := "2.12.20"
+// Scala 2.12.18+ needed for JDK 17/21/25. Language jump to Scala 3.3 is Phase 4.
+scalaVersion := "2.12.21"
 
 ThisBuild / assemblyMergeStrategy := {
   case PathList("META-INF", "MANIFEST.MF") => MergeStrategy.discard
@@ -18,11 +18,13 @@ ThisBuild / assemblyMergeStrategy := {
   case _                                  => MergeStrategy.first
 }
 
-// JCenter is gone; gonector still lives on some JCenter mirrors (e.g. Aliyun)
+// JCenter is gone; gonector is not on Maven Central — use a public JCenter mirror.
 resolvers += "Aliyun Maven" at "https://maven.aliyun.com/repository/public"
 
-// CPU backend with OS-specific natives.
-// nd4j-native-platform does not reliably pull macosx-arm64; see DL4J issue #9860.
+// Phase 3 finding: 1.0.0-M2.1 is still the latest DL4J/ND4J release on Maven Central
+// (published 2022-08). No newer stable artifact exists to upgrade to in-place.
+// OpenBLAS must stay on the JavaCPP line bundled with this ND4J release (1.5.8).
+// GPU (#26): swap nd4j-native for nd4j-cuda-11.6 / 12.x platform artifacts when on NVIDIA hosts.
 lazy val dl4jVersion = "1.0.0-M2.1"
 lazy val openblasVersion = "0.3.21-1.5.8"
 lazy val nativeClassifier: String = {
@@ -41,7 +43,7 @@ lazy val dl4j = Seq(
   "org.bytedeco" % "openblas" % openblasVersion classifier nativeClassifier
 )
 
-// Java agent needed for ObjectSizer
+// Java agent needed for ObjectSizer (falls back gracefully on JDK module blocks)
 enablePlugins(JavaAgent)
 javaAgents += "org.spire-math" % "clouseau_2.12" % "0.2.2" % "compile;runtime"
 
@@ -51,11 +53,11 @@ assembly / mainClass := main
 
 classpathTypes += "maven-plugin"
 libraryDependencies ++= Seq(
-  "ch.qos.logback" % "logback-classic" % "1.2.3",
-  "org.scala-lang.modules" %% "scala-xml" % "1.2.0",
-  "org.li-soft.gonector" % "gonector" % "1.1.1", // for GTP support (JCenter mirror)
-  "org.spire-math" % "clouseau_2.12" % "0.2.2", // for ObjectSizer
-  "org.scalatest" %% "scalatest" % "3.2.19" % Test
+  // Stay on logback 1.2.x to avoid forcing SLF4J 2.x against DL4J's transitive SLF4J 1.7
+  "ch.qos.logback" % "logback-classic" % "1.2.13",
+  "org.li-soft.gonector" % "gonector" % "1.1.1", // GTP (JCenter mirror only)
+  "org.spire-math" % "clouseau_2.12" % "0.2.2", // ObjectSizer
+  "org.scalatest" %% "scalatest" % "3.2.20" % Test
 ) ++ dl4j
 
 lazy val jvmOpenFlags = Seq(
@@ -86,14 +88,18 @@ Test / javaOptions ++= Seq(
 ) ++ jvmOpenFlags
 
 pomExtra :=
-  <url>https://github.com/maxpumperla/ScalphaGoZero</url>
+  <url>https://github.com/barrybecker4/ScalphaGoZero</url>
     <scm>
-      <url>git@github.com:maxpumperla/ScalphaGoZero.git</url>
-      <connection>scm:git:git@github.com:maxpumperla/ScalphaGoZero.git</connection>
+      <url>git@github.com:barrybecker4/ScalphaGoZero.git</url>
+      <connection>scm:git:git@github.com:barrybecker4/ScalphaGoZero.git</connection>
     </scm>
     <developers>
       <developer>
         <id>maxpumperla</id>
         <name>Max Pumperla</name>
+      </developer>
+      <developer>
+        <id>barrybecker4</id>
+        <name>Barry Becker</name>
       </developer>
     </developers>

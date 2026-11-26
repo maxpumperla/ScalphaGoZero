@@ -131,6 +131,7 @@ class BenchmarkRunner(config: BenchmarkConfig) {
 
 object BenchmarkRunner {
   val ProjectVersion = "1.0.1"
+  /** Must match `dl4jVersion` in build.sbt (latest published DL4J/ND4J as of Phase 3). */
   val Nd4jVersion = "1.0.0-M2.1"
 
   def gitSha: String =

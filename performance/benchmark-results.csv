@@ -1,3 +1,4 @@
 date,configName,ScalphaGoVersion,gitSha,scalaVersion,nd4jVersion,OS,CPU,GPU,numCores,maxHeapMB,boardSize,numResidualBlocks,batchSize,mcPlayoutsPerMove,numEpisodes,simulationSeconds,trainingSeconds,secondsPerEpisode,secondsTrainingPerBatch,totalSeconds,peakHeapMB,strengthGames,challengerWins,opponentWins,strengthWinRate,notes
 2026-11-26,"smoke","1.0.1","54cc15d","2.12.20","1.0.0-M2.1","Mac OS X aarch64","aarch64","none/cpu",14,8192,5,2,2,5,2,51.87,0.70,25.93,0.70,52.57,1360,2,0,2,0.0000,"phase0-baseline;quiet-selfplay"
 2026-11-26,"A","1.0.1","a1d68a9","2.12.20","1.0.0-M2.1","Mac OS X aarch64","aarch64","none/cpu",14,8192,5,2,5,50,20,2999.16,5.32,149.96,1.33,3004.48,1850,10,3,7,0.3000,"phase0-baseline;quiet-selfplay"
+2026-11-26,"smoke","1.0.1","01ba5d6","2.12.21","1.0.0-M2.1","Mac OS X aarch64","aarch64","none/cpu",14,8192,5,2,2,5,2,40.09,0.82,20.05,0.82,40.91,1378,2,1,1,0.5000,"phase3-deps;quiet-selfplay;sbt-1.11.7"
