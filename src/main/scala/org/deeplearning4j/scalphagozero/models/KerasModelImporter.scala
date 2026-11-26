@@ -2,7 +2,7 @@ package org.deeplearning4j.scalphagozero.models
 
 import org.deeplearning4j.nn.graph.ComputationGraph
 import org.deeplearning4j.nn.modelimport.keras.KerasModelImport
-import org.nd4j.linalg.io.ClassPathResource
+import org.nd4j.common.io.ClassPathResource
 
 /**
   * Imports a Keras model for AlphaGoZero
