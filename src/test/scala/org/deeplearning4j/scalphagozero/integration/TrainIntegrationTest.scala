@@ -16,12 +16,13 @@ class TrainIntegrationTest extends AnyFunSpec {
 
     val before = IntegrationFixtures.paramFingerprint(model)
     val experience = ZeroExperienceBuffer.combineExperience(
-      List(black.retrieveAndClearCollector(), white.retrieveAndClearCollector())
+      List(black.retrieveAndClearCollector(), white.retrieveAndClearCollector()),
+      stateCHWShape = Array(encoder.numPlanes, encoder.boardSize, encoder.boardSize)
     )
 
     it("combined batch is non-empty") {
-      assert(experience.states.shape()(0) > 0)
-      assert(experience.visitCounts.shape()(1) == encoder.numMoves)
+      assert(experience.stateShape(0) > 0)
+      assert(experience.visitShape(1) == encoder.numMoves)
     }
 
     it("model.fit completes and changes parameters without NaNs") {

@@ -1,7 +1,7 @@
 organization := "org.deeplearning4j"
 name := "ScalphaGoZero"
 version := "1.0.1"
-description := "An independent implementation of DeepMind's AlphaGoZero in Scala, using Deeplearning4J (DL4J)"
+description := "An independent implementation of DeepMind's AlphaGoZero in Scala (PolicyValueModel; DL4J default backend)"
 licenses += "Apache License, Version 2.0" -> url("http://www.apache.org/licenses/LICENSE-2.0.txt")
 
 scalafmtOnCompile := false

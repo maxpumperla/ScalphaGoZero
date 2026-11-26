@@ -19,7 +19,9 @@ final case class BenchmarkConfig(
     evalRoundsPerMove: Int,
     seed: Long,
     loadPretrained: Boolean,
-    pretrainedModelPath: String
+    pretrainedModelPath: String,
+    /** ML backend name: dl4j (default) or storch. */
+    mlBackend: String = "dl4j"
 )
 
 object BenchmarkConfig {

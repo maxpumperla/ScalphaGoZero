@@ -3,7 +3,6 @@ package org.deeplearning4j.scalphagozero.simulation
 import org.deeplearning4j.scalphagozero.agents.{ Agent, ZeroAgent }
 import org.deeplearning4j.scalphagozero.board._
 import org.deeplearning4j.scalphagozero.scoring.GameResult
-import org.nd4j.linalg.factory.Nd4j
 import GameResult.DEFAULT_KOMI
 
 /**
@@ -61,11 +60,11 @@ object ZeroSimulator {
 
     gameResult.winner match {
       case BlackPlayer =>
-        blackCollector.completeEpisode(Nd4j.scalar(1))
-        whiteCollector.completeEpisode(Nd4j.scalar(-1))
+        blackCollector.completeEpisode(1f)
+        whiteCollector.completeEpisode(-1f)
       case WhitePlayer =>
-        blackCollector.completeEpisode(Nd4j.scalar(-1))
-        whiteCollector.completeEpisode(Nd4j.scalar(1))
+        blackCollector.completeEpisode(-1f)
+        whiteCollector.completeEpisode(1f)
     }
   }
 

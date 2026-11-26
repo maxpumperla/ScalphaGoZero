@@ -1,11 +1,11 @@
 package org.deeplearning4j.scalphagozero.simulation
 
-import java.io.File
+import java.nio.file.Path
 
-import org.deeplearning4j.nn.graph.ComputationGraph
 import org.deeplearning4j.scalphagozero.PATH_PREFIX
 import org.deeplearning4j.scalphagozero.agents.ZeroAgent
 import org.deeplearning4j.scalphagozero.encoders.ZeroEncoder
+import org.deeplearning4j.scalphagozero.ml.dl4j.Dl4jPolicyValueModel
 import org.scalatest.funspec.AnyFunSpec
 
 import scala.util.Random
@@ -17,8 +17,7 @@ import scala.util.Random
 class ZeroSimulationTest extends AnyFunSpec {
 
   describe("A ZeroAgent learning game") {
-    val model: ComputationGraph =
-      ComputationGraph.load(new File(PATH_PREFIX + "model_size_5_layers_2_test.model"), true)
+    val model = Dl4jPolicyValueModel.load(Path.of(PATH_PREFIX + "model_size_5_layers_2_test.model"))
 
     val encoder = new ZeroEncoder(5)
     val rnd = new Random(1)
@@ -34,14 +33,14 @@ class ZeroSimulationTest extends AnyFunSpec {
     it("pairs rewards with decisions and uses opposite signs") {
       assert(blackAgent.collector.rewards.size == blackAgent.collector.states.size)
       assert(whiteAgent.collector.rewards.size == whiteAgent.collector.states.size)
-      val b = blackAgent.collector.rewards.head.getDouble(0.toLong)
-      val w = whiteAgent.collector.rewards.head.getDouble(0.toLong)
+      val b = blackAgent.collector.rewards.head
+      val w = whiteAgent.collector.rewards.head
       assert(b == -w)
     }
 
     it("visit-count vectors match encoder.numMoves") {
-      assert(blackAgent.collector.visitCounts.head.shape()(1) == encoder.numMoves)
-      assert(whiteAgent.collector.visitCounts.head.shape()(1) == encoder.numMoves)
+      assert(blackAgent.collector.visitCounts.head.length == encoder.numMoves)
+      assert(whiteAgent.collector.visitCounts.head.length == encoder.numMoves)
     }
   }
 }

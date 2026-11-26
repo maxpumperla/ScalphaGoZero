@@ -8,7 +8,8 @@ import scala.collection.mutable.ArrayBuffer
 /**
   * Use this in place of a real ZeroTreeNodeCreator to avoid creating a model and encoder
   */
-class MockNodeCreator extends ZeroTreeNodeCreator(null, null) {
+class MockNodeCreator
+    extends ZeroTreeNodeCreator(null.asInstanceOf[org.deeplearning4j.scalphagozero.ml.PolicyValueModel], null) {
 
   override def createNode(
       gameState: GameState,

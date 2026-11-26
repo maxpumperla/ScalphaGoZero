@@ -1,14 +1,12 @@
 package org.deeplearning4j.scalphagozero.benchmark
 
-import java.io.File
 import java.lang.management.ManagementFactory
+import java.nio.file.Path
 
-import org.deeplearning4j.nn.conf.CacheMode
-import org.deeplearning4j.nn.graph.ComputationGraph
 import org.deeplearning4j.scalphagozero.agents.ZeroAgent
 import org.deeplearning4j.scalphagozero.app.Trainer
 import org.deeplearning4j.scalphagozero.encoders.ZeroEncoder
-import org.deeplearning4j.scalphagozero.models.DualResnetModel
+import org.deeplearning4j.scalphagozero.ml.{ MlBackend, PolicyValueModel, PolicyValueModels }
 
 import scala.sys.process._
 import scala.util.Random
@@ -18,8 +16,10 @@ import scala.util.Random
   */
 class BenchmarkRunner(config: BenchmarkConfig) {
 
+  private val backend: MlBackend = MlBackend.fromString(config.mlBackend)
+
   def run(): BenchmarkResult = {
-    println(s"=== ScalphaGoZero benchmark config=${config.name} ===")
+    println(s"=== ScalphaGoZero benchmark config=${config.name} backend=$backend ===")
     println(
       s"board=${config.boardSize} blocks=${config.residualBlocks} rounds=${config.roundsPerMove} " +
         s"episodes=${config.episodes} batch=${config.batchSize} evalGames=${config.evalGames}"
@@ -86,7 +86,7 @@ class BenchmarkRunner(config: BenchmarkConfig) {
       challengerWins = strength.challengerWins,
       opponentWins = strength.opponentWins,
       strengthWinRate = strength.winRate,
-      notes = "phase4-scala3;quiet-selfplay"
+      notes = s"phase6-ml-abstraction;backend=$backend;quiet-selfplay"
     )
 
     BenchmarkResult.appendCsv(result)
@@ -98,17 +98,14 @@ class BenchmarkRunner(config: BenchmarkConfig) {
     result
   }
 
-  private def loadFrozenOpponent(encoder: ZeroEncoder): ComputationGraph = {
-    val path = config.pretrainedModelPath
-    val file = new File(path)
-    if (file.exists()) {
+  private def loadFrozenOpponent(encoder: ZeroEncoder): PolicyValueModel = {
+    val path = Path.of(config.pretrainedModelPath)
+    if (path.toFile.exists()) {
       println(s"Loading frozen opponent from $path")
-      val graph = ComputationGraph.load(file, true)
-      graph.setCacheMode(CacheMode.HOST)
-      graph
+      PolicyValueModels.load(backend, path)
     } else {
-      println(s"WARNING: frozen model not found at $path; using a fresh DualResnet as opponent")
-      DualResnetModel(config.residualBlocks, encoder.numPlanes, encoder.boardSize)
+      println(s"WARNING: frozen model not found at $path; using a fresh model as opponent")
+      PolicyValueModels.create(backend, config.residualBlocks, encoder.numPlanes, encoder.boardSize)
     }
   }
 
@@ -117,15 +114,13 @@ class BenchmarkRunner(config: BenchmarkConfig) {
       encoder: ZeroEncoder,
       loadPretrained: Boolean,
       pathOpt: Option[String]
-  ): ComputationGraph =
+  ): PolicyValueModel =
     if (loadPretrained) {
-      val path = pathOpt.getOrElse(config.pretrainedModelPath)
+      val path = Path.of(pathOpt.getOrElse(config.pretrainedModelPath))
       println(s"Loading training model from $path")
-      val graph = ComputationGraph.load(new File(path), true)
-      graph.setCacheMode(CacheMode.HOST)
-      graph
+      PolicyValueModels.load(backend, path)
     } else {
-      DualResnetModel(numLayers, encoder.numPlanes, encoder.boardSize)
+      PolicyValueModels.create(backend, numLayers, encoder.numPlanes, encoder.boardSize)
     }
 }
 
@@ -153,6 +148,9 @@ object BenchmarkRunner {
           require(i + 1 < args.length, "--config requires a value (A|B|smoke)")
           config = BenchmarkConfig.byName(args(i + 1))
           i += 2
+        case "--backend" =>
+          require(i + 1 < args.length, "--backend requires dl4j|storch")
+          config = config.copy(mlBackend = args(i + 1)); i += 2
         case "--board-size" =>
           config = config.copy(boardSize = args(i + 1).toInt); i += 2
         case "--blocks" =>
@@ -176,6 +174,10 @@ object BenchmarkRunner {
         case other =>
           throw new IllegalArgumentException(s"Unknown benchmark argument: $other")
       }
+    }
+    // Env override if CLI did not set a non-default and env is present
+    sys.env.get("SCALPHAGO_ML_BACKEND").foreach { b =>
+      if (config.mlBackend == "dl4j") config = config.copy(mlBackend = b)
     }
     config
   }

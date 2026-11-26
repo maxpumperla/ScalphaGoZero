@@ -47,11 +47,13 @@ case class Trainer(batchSize: Int = Trainer.DEFAULT_BATCH_SIZE) {
     val startTraining = System.currentTimeMillis()
 
     if (verbose) println(">>> Now combining experience from self-play.")
+    val enc = blackAgent.encoder
     val experience = ZeroExperienceBuffer.combineExperience(
       List(
         blackAgent.retrieveAndClearCollector(),
         whiteAgent.retrieveAndClearCollector()
-      )
+      ),
+      stateCHWShape = Array(enc.numPlanes, enc.boardSize, enc.boardSize)
     )
 
     if (verbose) println(">>> Now using that experience to train the deep neural net for black.")

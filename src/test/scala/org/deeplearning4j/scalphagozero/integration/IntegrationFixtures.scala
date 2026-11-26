@@ -1,15 +1,15 @@
 package org.deeplearning4j.scalphagozero.integration
 
-import java.io.File
+import java.nio.file.Path
 
-import org.deeplearning4j.nn.graph.ComputationGraph
 import org.deeplearning4j.scalphagozero.PATH_PREFIX
 import org.deeplearning4j.scalphagozero.agents.ZeroAgent
 import org.deeplearning4j.scalphagozero.board._
 import org.deeplearning4j.scalphagozero.encoders.ZeroEncoder
+import org.deeplearning4j.scalphagozero.ml.PolicyValueModel
+import org.deeplearning4j.scalphagozero.ml.dl4j.Dl4jPolicyValueModel
 import org.deeplearning4j.scalphagozero.scoring.GameResult
 import org.deeplearning4j.scalphagozero.scoring.GameResult.DEFAULT_KOMI
-import org.nd4j.linalg.factory.Nd4j
 
 import scala.collection.mutable.ListBuffer
 import scala.util.Random
@@ -20,13 +20,13 @@ object IntegrationFixtures {
   val TestModelPath: String = PATH_PREFIX + "model_size_5_layers_2_test.model"
   val ProductionModelPath: String = "models/model_size_5_layers_2.model"
 
-  def loadTestModel(): ComputationGraph =
-    ComputationGraph.load(new File(TestModelPath), true)
+  def loadTestModel(): PolicyValueModel =
+    Dl4jPolicyValueModel.load(Path.of(TestModelPath))
 
   def loadOrCreateAgents(
       roundsPerMove: Int,
       seed: Long
-  ): (ZeroEncoder, ZeroAgent, ZeroAgent, ComputationGraph) = {
+  ): (ZeroEncoder, ZeroAgent, ZeroAgent, PolicyValueModel) = {
     val encoder = ZeroEncoder(5)
     val model = loadTestModel()
     val black = new ZeroAgent(model, encoder, roundsPerMove, rand = new Random(seed))
@@ -83,27 +83,30 @@ object IntegrationFixtures {
     }
 
     val result = game.gameResult(komi).getOrElse {
-      // Force termination for the assertion surface if maxMoves hit without double-pass.
       game = game.applyMove(Move.Pass).applyMove(Move.Pass)
       game.gameResult(komi).get
     }
 
     result.winner match {
       case BlackPlayer =>
-        blackAgent.collector.completeEpisode(Nd4j.scalar(1))
-        whiteAgent.collector.completeEpisode(Nd4j.scalar(-1))
+        blackAgent.collector.completeEpisode(1f)
+        whiteAgent.collector.completeEpisode(-1f)
       case WhitePlayer =>
-        blackAgent.collector.completeEpisode(Nd4j.scalar(-1))
-        whiteAgent.collector.completeEpisode(Nd4j.scalar(1))
+        blackAgent.collector.completeEpisode(-1f)
+        whiteAgent.collector.completeEpisode(1f)
     }
 
     PlayedGame(result, moves.toList, illegalAttempts, forcedPasses)
   }
 
-  /** Snapshot a subset of model parameters for before/after comparison. */
-  def paramFingerprint(model: ComputationGraph): Array[Double] = {
-    val params = model.params()
-    val n = math.min(64, params.length().toInt)
-    Array.tabulate(n)(i => params.getDouble(i.toLong))
-  }
+  /** Snapshot a subset of model parameters for before/after comparison (DL4J only). */
+  def paramFingerprint(model: PolicyValueModel): Array[Double] =
+    model match {
+      case d: Dl4jPolicyValueModel =>
+        val params = d.graph.params()
+        val n = math.min(64, params.length().toInt)
+        Array.tabulate(n)(i => params.getDouble(i.toLong))
+      case _ =>
+        Array.emptyDoubleArray
+    }
 }

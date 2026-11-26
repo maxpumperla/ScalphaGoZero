@@ -1,22 +1,21 @@
 package org.deeplearning4j.scalphagozero.experience
 
-import org.nd4j.linalg.api.ndarray.INDArray
 import scala.collection.mutable.ListBuffer
 
 /**
   * Experience collector for AlphaGo Zero games. Collects encoded game states,
-  * visit counts and rewards.
+  * visit counts and rewards as backend-neutral float arrays.
   *
   * @author Max Pumperla
   */
 class ZeroExperienceCollector extends ExperienceCollector {
 
-  val states: ListBuffer[INDArray] = ListBuffer.empty
-  val visitCounts: ListBuffer[INDArray] = ListBuffer.empty
-  val rewards: ListBuffer[INDArray] = ListBuffer.empty
+  val states: ListBuffer[Array[Float]] = ListBuffer.empty
+  val visitCounts: ListBuffer[Array[Float]] = ListBuffer.empty
+  val rewards: ListBuffer[Float] = ListBuffer.empty
 
-  private val currentEpisodeStates: ListBuffer[INDArray] = ListBuffer.empty
-  private val currentEpisodeVisitCounts: ListBuffer[INDArray] = ListBuffer.empty
+  private val currentEpisodeStates: ListBuffer[Array[Float]] = ListBuffer.empty
+  private val currentEpisodeVisitCounts: ListBuffer[Array[Float]] = ListBuffer.empty
 
   def clearAllBuffers(): Unit = {
     states.clear()
@@ -32,13 +31,13 @@ class ZeroExperienceCollector extends ExperienceCollector {
 
   override def beginEpisode(): Unit = clearEpisodeBuffers()
 
-  override def recordDecision(state: INDArray, visitCounts: INDArray): Unit = {
+  override def recordDecision(state: Array[Float], visitCounts: Array[Float]): Unit = {
     currentEpisodeStates += state
     currentEpisodeVisitCounts += visitCounts
     ()
   }
 
-  override def completeEpisode(reward: INDArray): Unit = {
+  override def completeEpisode(reward: Float): Unit = {
     states ++= currentEpisodeStates
     visitCounts ++= currentEpisodeVisitCounts
     for (_ <- 1 to currentEpisodeStates.size)
@@ -46,5 +45,4 @@ class ZeroExperienceCollector extends ExperienceCollector {
 
     clearEpisodeBuffers()
   }
-
 }

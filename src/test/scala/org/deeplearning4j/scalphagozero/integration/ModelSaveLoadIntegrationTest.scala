@@ -2,10 +2,11 @@ package org.deeplearning4j.scalphagozero.integration
 
 import java.nio.file.Files
 
-import org.deeplearning4j.nn.graph.ComputationGraph
 import org.deeplearning4j.scalphagozero.board.GameState
 import org.deeplearning4j.scalphagozero.encoders.ZeroEncoder
 import org.deeplearning4j.scalphagozero.experience.ZeroExperienceBuffer
+import org.deeplearning4j.scalphagozero.ml.MlBackend
+import org.deeplearning4j.scalphagozero.ml.PolicyValueModels
 import org.scalatest.funspec.AnyFunSpec
 
 /**
@@ -18,30 +19,28 @@ class ModelSaveLoadIntegrationTest extends AnyFunSpec {
     val (encoder, black, white, model) = IntegrationFixtures.loadOrCreateAgents(rounds, seed = 99L)
     IntegrationFixtures.playLearningGameValidating(black, white)
     val experience = ZeroExperienceBuffer.combineExperience(
-      List(black.retrieveAndClearCollector(), white.retrieveAndClearCollector())
+      List(black.retrieveAndClearCollector(), white.retrieveAndClearCollector()),
+      stateCHWShape = Array(encoder.numPlanes, encoder.boardSize, encoder.boardSize)
     )
     black.train(experience)
 
     val probe = encoder.encode(GameState.newGame(5))
-    val beforeOut = model.output(probe)
-    val beforePolicy = beforeOut(0).dup()
-    val beforeValue = beforeOut(1).dup()
+    val before = model.predict(probe, encoder.encodeShape)
 
-    val tmp = Files.createTempFile("scalphago-roundtrip-", ".model").toFile
-    tmp.deleteOnExit()
-    model.save(tmp, true)
+    val tmp = Files.createTempFile("scalphago-roundtrip-", ".model")
+    tmp.toFile.deleteOnExit()
+    model.save(tmp)
 
-    val reloaded = ComputationGraph.load(tmp, true)
-    val afterOut = reloaded.output(probe)
+    val reloaded = PolicyValueModels.load(MlBackend.Dl4j, tmp)
+    val after = reloaded.predict(probe, encoder.encodeShape)
 
     it("reloaded policy head matches saved model") {
-      val diff = beforePolicy.sub(afterOut(0)).norm2Number().doubleValue()
-      assert(diff < 1e-5, s"policy L2 diff=$diff")
+      val diff = before.policy.zip(after.policy).map { case (a, b) => math.abs(a - b) }.sum
+      assert(diff < 1e-5, s"policy L1 diff=$diff")
     }
 
     it("reloaded value head matches saved model") {
-      val diff = beforeValue.sub(afterOut(1)).norm2Number().doubleValue()
-      assert(diff < 1e-5, s"value L2 diff=$diff")
+      assert(math.abs(before.value - after.value) < 1e-5)
     }
 
     it("encoder still matches 5x5 ZeroEncoder contract") {

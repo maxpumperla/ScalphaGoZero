@@ -20,7 +20,6 @@ class SelfPlayIntegrationTest extends AnyFunSpec {
     }
 
     it("does not rely on forced passes from illegal move streaks") {
-      // If this fails, open a bug: agent repeatedly proposes illegal moves.
       assert(played.forcedPasses == 0, s"forcedPasses=${played.forcedPasses} illegalAttempts=${played.illegalAttempts}")
       assert(played.illegalAttempts == 0, s"illegalAttempts=${played.illegalAttempts}")
     }
@@ -41,27 +40,27 @@ class SelfPlayIntegrationTest extends AnyFunSpec {
     it("experience tensors match encoder / policy head shapes") {
       val state = black.collector.states.head
       val visits = black.collector.visitCounts.head
-      assert(state.shape().sameElements(Array(1L, encoder.numPlanes.toLong, 5L, 5L)) ||
-        state.shape().mkString(",") == s"1,${encoder.numPlanes},5,5")
-      assert(visits.shape()(1) == encoder.numMoves)
+      assert(state.length == encoder.numPlanes * 5 * 5)
+      assert(visits.length == encoder.numMoves)
       assert(black.collector.rewards.size == black.collector.states.size)
       assert(white.collector.rewards.size == white.collector.states.size)
     }
 
     it("rewards are consistent opposite polarities across colors") {
-      val blackR = black.collector.rewards.head.getDouble(0.toLong)
-      val whiteR = white.collector.rewards.head.getDouble(0.toLong)
+      val blackR = black.collector.rewards.head
+      val whiteR = white.collector.rewards.head
       assert(blackR == -whiteR)
-      assert(Set(1.0, -1.0).contains(blackR))
+      assert(Set(1.0f, -1.0f).contains(blackR))
     }
 
     it("combineExperience yields a trainable batch") {
       val combined = ZeroExperienceBuffer.combineExperience(
-        List(black.retrieveAndClearCollector(), white.retrieveAndClearCollector())
+        List(black.retrieveAndClearCollector(), white.retrieveAndClearCollector()),
+        stateCHWShape = Array(encoder.numPlanes, encoder.boardSize, encoder.boardSize)
       )
-      assert(combined.states.shape()(0) >= 2)
-      assert(combined.visitCounts.shape()(1) == encoder.numMoves)
-      assert(combined.rewards.length() == combined.states.shape()(0))
+      assert(combined.stateShape(0) >= 2)
+      assert(combined.visitShape(1) == encoder.numMoves)
+      assert(combined.rewards.length == combined.stateShape(0))
     }
   }
 }

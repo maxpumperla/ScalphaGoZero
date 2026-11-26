@@ -79,13 +79,18 @@ Results append to [`performance/benchmark-results.csv`](performance/benchmark-re
 | A      | 5     | 2      | 50          | 20       | 10         |
 | B      | 5     | 2      | 100         | 50       | 10         |
 
-Optional overrides: `--rounds`, `--episodes`, `--batch`, `--eval-games`, `--eval-rounds`, `--seed`, `--model`.
+Optional overrides: `--backend dl4j|storch`, `--rounds`, `--episodes`, `--batch`, `--eval-games`, `--eval-rounds`, `--seed`, `--model`.  
+Env: `SCALPHAGO_ML_BACKEND` (default `dl4j`).
+
+### ML backends (Phase 6)
+
+Agents/GTP talk to [`PolicyValueModel`](src/main/scala/org/deeplearning4j/scalphagozero/ml/PolicyValueModel.scala). The default adapter is DL4J (`*.model` ZIP checkpoints under `models/`). Storch is wired in the factory but experimental until JavaCPP natives align — see [`docs/ml-backend-decision.md`](docs/ml-backend-decision.md).
 
 ### Dependencies (Phase 3–4)
 
 | Component | Version | Notes |
 |-----------|---------|-------|
-| Scala | **3.3.9** | Phase 4 LTS upgrade (enables Storch evaluation in Phase 5) |
+| Scala | **3.3.9** | Phase 4 LTS upgrade (enables Storch evaluation) |
 | DL4J / ND4J | **1.0.0-M2.1** | Latest release on Maven Central (Aug 2022). No newer stable drop exists for an in-place bump. |
 | OpenBLAS (JavaCPP) | 0.3.21-1.5.8 | Pinned to the ND4J M2.1 native line — do not bump alone |
 | sbt | 1.11.7 | |
@@ -109,7 +114,7 @@ Notably, the [Zobrist hashing technique](https://github.com/maxpumperla/ScalphaG
 is implemented in the Go board class to speed up computation. 
 - [Encoders](https://github.com/maxpumperla/ScalphaGoZero/blob/master/src/main/scala/org/deeplearning4j/scalphagozero/encoders/Encoder.scala): 
 Game states and moves need to be translated into something a neural network can
-use for training and predictions, namely tensors. We use [ND4J](https://deeplearning4j.org/docs/latest/nd4j-overview)
+use for training and predictions, namely float tensors (`Array[Float]` NCHW). The default DL4J backend converts these to [ND4J](https://deeplearning4j.org/docs/latest/nd4j-overview)
 for this encoding step. AlphaGo Zero needs a specific [ZeroEncoder](https://github.com/maxpumperla/ScalphaGoZero/blob/master/src/main/scala/org/deeplearning4j/scalphagozero/encoders/ZeroEncoder.scala),
 but many other encoders are feasible and can be implemented by the user.
 - [Agents](https://github.com/maxpumperla/ScalphaGoZero/blob/master/src/main/scala/org/deeplearning4j/scalphagozero/agents/Agent.scala):

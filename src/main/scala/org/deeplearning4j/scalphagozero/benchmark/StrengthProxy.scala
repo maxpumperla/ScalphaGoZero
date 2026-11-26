@@ -1,9 +1,9 @@
 package org.deeplearning4j.scalphagozero.benchmark
 
-import org.deeplearning4j.nn.graph.ComputationGraph
 import org.deeplearning4j.scalphagozero.agents.ZeroAgent
 import org.deeplearning4j.scalphagozero.board.{ BlackPlayer, WhitePlayer }
 import org.deeplearning4j.scalphagozero.encoders.ZeroEncoder
+import org.deeplearning4j.scalphagozero.ml.PolicyValueModel
 import org.deeplearning4j.scalphagozero.scoring.GameResult.DEFAULT_KOMI
 import org.deeplearning4j.scalphagozero.simulation.ZeroSimulator
 
@@ -16,8 +16,8 @@ import scala.util.Random
 object StrengthProxy {
 
   def evaluate(
-      challengerModel: ComputationGraph,
-      opponentModel: ComputationGraph,
+      challengerModel: PolicyValueModel,
+      opponentModel: PolicyValueModel,
       encoder: ZeroEncoder,
       games: Int,
       roundsPerMove: Int,
@@ -32,7 +32,6 @@ object StrengthProxy {
       val blackModel = if (challengerAsBlack) challengerModel else opponentModel
       val whiteModel = if (challengerAsBlack) opponentModel else challengerModel
 
-      // Distinct Random instances so both agents can draw without sharing mutable state races.
       val blackAgent = new ZeroAgent(blackModel, encoder, roundsPerMove, rand = new Random(rnd.nextLong()))
       val whiteAgent = new ZeroAgent(whiteModel, encoder, roundsPerMove, rand = new Random(rnd.nextLong()))
 

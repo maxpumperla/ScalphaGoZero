@@ -1,11 +1,12 @@
 package org.deeplearning4j.scalphagozero.agents
 
-import java.io.File
-import org.deeplearning4j.nn.graph.ComputationGraph
+import java.nio.file.Path
+
 import org.deeplearning4j.scalphagozero.PATH_PREFIX
 import org.deeplearning4j.scalphagozero.board.Move.Play
 import org.deeplearning4j.scalphagozero.board.{ BlackPlayer, GameState, GoBoard, Move }
 import org.deeplearning4j.scalphagozero.encoders.ZeroEncoder
+import org.deeplearning4j.scalphagozero.ml.dl4j.Dl4jPolicyValueModel
 import org.deeplearning4j.scalphagozero.strip
 import org.scalatest.funspec.AnyFunSpec
 
@@ -13,8 +14,7 @@ class ZeroTreeNodeCreatorTest extends AnyFunSpec {
 
   describe("zeroTreeNode creation") {
 
-    val model: ComputationGraph =
-      ComputationGraph.load(new File(PATH_PREFIX + "model_size_5_layers_2_test.model"), true)
+    val model = Dl4jPolicyValueModel.load(Path.of(PATH_PREFIX + "model_size_5_layers_2_test.model"))
     val encoder = new ZeroEncoder(5)
     val creator = new ZeroTreeNodeCreator(model, encoder)
 

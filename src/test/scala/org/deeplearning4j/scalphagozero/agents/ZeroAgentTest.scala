@@ -1,15 +1,14 @@
 package org.deeplearning4j.scalphagozero.agents
 
-import java.io.File
+import java.nio.file.Path
 
-import org.deeplearning4j.nn.graph.ComputationGraph
 import org.deeplearning4j.scalphagozero.board.{ BlackPlayer, GameState, GoBoard }
 import org.deeplearning4j.scalphagozero.board.Move.Play
 import org.deeplearning4j.scalphagozero.encoders.ZeroEncoder
-//import org.nd4j.linalg.api.ndarray.INDArray
 import org.scalatest.funspec.AnyFunSpec
 import org.deeplearning4j.scalphagozero.PATH_PREFIX
-//import scala.collection.mutable.ListBuffer
+import org.deeplearning4j.scalphagozero.ml.dl4j.Dl4jPolicyValueModel
+
 import scala.util.Random
 
 /**
@@ -19,8 +18,7 @@ class ZeroAgentTest extends AnyFunSpec {
 
   describe("A ZeroAgent selecting a move") {
 
-    val model: ComputationGraph =
-      ComputationGraph.load(new File(PATH_PREFIX + "model_size_5_layers_2_test.model"), true)
+    val model = Dl4jPolicyValueModel.load(Path.of(PATH_PREFIX + "model_size_5_layers_2_test.model"))
     val encoder = new ZeroEncoder(5)
     val zeroAgent = new ZeroAgent(model, encoder, roundsPerMove = 20, c = 2.0, rand = new Random(1))
 
