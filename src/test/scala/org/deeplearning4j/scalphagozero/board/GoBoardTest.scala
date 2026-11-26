@@ -301,4 +301,72 @@ class GoBoardTest extends AnyFunSpec {
       //println("just played White at 2, 2\n" + board)
     }
   }
+
+  describe("Capture counters and willCapture") {
+    it("increments blackCaptures when black takes a stone") {
+      var board = GoBoard(5)
+      board = board.placeStone(WhitePlayer, Point(1, 1))
+      board = board.placeStone(BlackPlayer, Point(1, 2))
+      assert(board.blackCaptures == 0)
+      assert(board.willCapture(BlackPlayer, Point(2, 1)))
+      board = board.placeStone(BlackPlayer, Point(2, 1))
+      assert(board.getPlayer(Point(1, 1)).isEmpty)
+      assert(board.blackCaptures == 1)
+      assert(board.whiteCaptures == 0)
+    }
+
+    it("increments whiteCaptures when white takes a stone") {
+      var board = GoBoard(5)
+      board = board.placeStone(BlackPlayer, Point(1, 1))
+      board = board.placeStone(WhitePlayer, Point(1, 2))
+      assert(board.willCapture(WhitePlayer, Point(2, 1)))
+      board = board.placeStone(WhitePlayer, Point(2, 1))
+      assert(board.whiteCaptures == 1)
+      assert(board.blackCaptures == 0)
+    }
+
+    it("increments captures by captured string size") {
+      var board = GoBoard(5)
+      board = board.placeStone(WhitePlayer, Point(1, 1))
+      board = board.placeStone(WhitePlayer, Point(1, 2))
+      board = board.placeStone(BlackPlayer, Point(2, 1))
+      board = board.placeStone(BlackPlayer, Point(2, 2))
+      board = board.placeStone(BlackPlayer, Point(1, 3))
+      assert(board.getPlayer(Point(1, 1)).isEmpty)
+      assert(board.getPlayer(Point(1, 2)).isEmpty)
+      assert(board.blackCaptures == 2)
+    }
+
+    it("placeStone on occupied point is a no-op") {
+      var board = GoBoard(5)
+      board = board.placeStone(BlackPlayer, Point(3, 3))
+      val hash = board.zobristHash
+      val after = board.placeStone(WhitePlayer, Point(3, 3))
+      assert(after.zobristHash == hash)
+      assert(after.getPlayer(Point(3, 3)).contains(BlackPlayer))
+    }
+  }
+
+  describe("Corner and false eyes") {
+    it("detects a corner eye") {
+      var board = GoBoard(5)
+      board = board.placeStone(BlackPlayer, Point(1, 2))
+      board = board.placeStone(BlackPlayer, Point(2, 1))
+      board = board.placeStone(BlackPlayer, Point(2, 2))
+      assert(board.doesMoveFillEye(BlackPlayer, Point(1, 1)))
+    }
+
+    it("does not treat a false eye as an eye when diagonals are hostile") {
+      // Center (3,3): 4 orthogonal black neighbors, but only 2 friendly diagonals
+      // (two white diagonals) => interior requires diagNeighbors >= 3.
+      var board = GoBoard(5)
+      board = board.placeStone(BlackPlayer, Point(2, 3))
+      board = board.placeStone(BlackPlayer, Point(3, 2))
+      board = board.placeStone(BlackPlayer, Point(3, 4))
+      board = board.placeStone(BlackPlayer, Point(4, 3))
+      board = board.placeStone(WhitePlayer, Point(2, 2))
+      board = board.placeStone(WhitePlayer, Point(2, 4))
+      assert(!board.doesMoveFillEye(BlackPlayer, Point(3, 3)))
+    }
+  }
 }

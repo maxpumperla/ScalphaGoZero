@@ -79,6 +79,21 @@ class ZeroTreeNodeTest extends AnyFunSpec {
         node.toString()
       }
     }
+
+    it("recordVisit on an unknown move only bumps totalVisitCount") {
+      val before = node.totalVisitCount
+      node.recordVisit(Play(1, 1), 0.5) // may or may not be in branches depending on validity
+      // Use a move definitely not in branches: Resign is never expanded
+      val visitsBefore = node.totalVisitCount
+      node.recordVisit(Move.Resign, 1.0)
+      assert(node.totalVisitCount == visitsBefore + 1)
+      assert(node.visitCount(Move.Resign) == 0)
+      assert(before >= 1)
+    }
+
+    it("visitCount is 0 for moves not in branches") {
+      assert(node.visitCount(Play(9, 9)) == 0)
+    }
   }
 
   describe("An internal ZeroTreeNode with white to play") {

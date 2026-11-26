@@ -96,4 +96,92 @@ class GameStateTest extends AnyFunSpec {
       assert(result.toString == "Black +24.5")
     }
   }
+
+  describe("isValidMove rejects illegal plays") {
+    it("rejects occupied points") {
+      var game = GameState.newGame(5)
+      game = game.applyMove(Play(3, 3))
+      assert(!game.isValidMove(Play(3, 3)))
+    }
+
+    it("rejects suicide") {
+      // ooo..
+      // x.xo.
+      var board = GoBoard(5)
+      board = board.placeStone(BlackPlayer, Point(1, 1))
+      board = board.placeStone(BlackPlayer, Point(1, 3))
+      board = board.placeStone(WhitePlayer, Point(2, 1))
+      board = board.placeStone(WhitePlayer, Point(2, 2))
+      board = board.placeStone(WhitePlayer, Point(2, 3))
+      board = board.placeStone(WhitePlayer, Point(1, 4))
+      val game = GameState(board, BlackPlayer)
+      assert(!game.isValidMove(Play(1, 2)))
+    }
+
+    it("rejects filling a true eye") {
+      var board = GoBoard(5)
+      // White eye at (5,1): stones at (4,1) and (5,2)
+      board = board.placeStone(WhitePlayer, Point(4, 1))
+      board = board.placeStone(WhitePlayer, Point(5, 2))
+      board = board.placeStone(WhitePlayer, Point(4, 2))
+      val game = GameState(board, WhitePlayer)
+      assert(game.doesMoveFillEye(WhitePlayer, Play(5, 1)))
+      assert(!game.isValidMove(Play(5, 1)))
+    }
+
+    it("allows pass and resign while the game is ongoing") {
+      val game = GameState.newGame(5).applyMove(Play(3, 3))
+      assert(game.isValidMove(Move.Pass))
+      assert(game.isValidMove(Move.Resign))
+    }
+
+    it("rejects all moves after the game is over") {
+      var game = GameState.newGame(5)
+      game = game.applyMove(Move.Pass)
+      game = game.applyMove(Move.Pass)
+      assert(game.isOver)
+      assert(!game.isValidMove(Move.Pass))
+      assert(!game.isValidMove(Play(1, 1)))
+      assert(!game.isValidMove(Move.Resign))
+    }
+  }
+
+  describe("Ko legality through isValidMove") {
+    it("rejects immediate ko recapture via isValidMove") {
+      val game = createKoReadyState()
+      // Black just captured at (3,5); white to play cannot retake (3,4)
+      assert(game.nextPlayer == WhitePlayer)
+      assert(game.doesMoveViolateKo(WhitePlayer, Play(3, 4)))
+      assert(!game.isValidMove(Play(3, 4)))
+    }
+
+    it("allows ko recapture after an intervening move") {
+      var game = createKoReadyState()
+      game = game.applyMove(Play(5, 5)) // white plays elsewhere
+      game = game.applyMove(Play(1, 1)) // black answers
+      assert(game.isValidMove(Play(3, 4))) // white may now retake
+    }
+
+    it("allows a simple capture that is not a ko") {
+      var game = GameState.newGame(5)
+      game = game.applyMove(Play(1, 1))
+      game = game.applyMove(Play(1, 2))
+      game = game.applyMove(Play(2, 2))
+      // white at (2,1) captures black at (1,1) — not a ko situation
+      assert(game.isValidMove(Play(2, 1)))
+    }
+  }
+
+  /** Standard snapback ko setup ending with Black capturing at (3,5). */
+  private def createKoReadyState(): GameState = {
+    var game = GameState.newGame(5)
+    game = game.applyMove(Play(3, 3))
+    game = game.applyMove(Play(3, 4))
+    game = game.applyMove(Play(4, 4))
+    game = game.applyMove(Play(4, 5))
+    game = game.applyMove(Play(2, 4))
+    game = game.applyMove(Play(2, 5))
+    game = game.applyMove(Play(3, 5)) // black ko capture
+    game
+  }
 }
