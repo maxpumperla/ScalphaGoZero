@@ -79,5 +79,6 @@ class ScalphaGoEngineTest extends AnyFunSpec {
     }
   }
 
+  // Keep default roundsPerMove (100): several cases assert exact genmove coordinates.
   private def createGoEngine = ScalphaGoEngine(numLayers, new Random(1))
 }

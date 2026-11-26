@@ -35,7 +35,11 @@ object ScalphaGoEngine {
   * @param rnd random number generator to use. Use this if you need reproducible results - like for testing.
   * @author Barry Becker
   */
-case class ScalphaGoEngine(numLayers: Int = DEFAULT_NUM_LAYERS, rnd: Random = new Random()) extends GoEngine {
+case class ScalphaGoEngine(
+    numLayers: Int = DEFAULT_NUM_LAYERS,
+    rnd: Random = new Random(),
+    roundsPerMove: Int = ROUNDS_PER_MOVE
+) extends GoEngine {
 
   private var boardSize = DEFAULT_SIZE
   private var komi = DEFAULT_KOMI
@@ -80,8 +84,8 @@ case class ScalphaGoEngine(numLayers: Int = DEFAULT_NUM_LAYERS, rnd: Random = ne
       model = getModel(numLayers)
 
       // Create two AGZ opponents based on the same model
-      blackZeroAgent = new ZeroAgent(model, encoder, ROUNDS_PER_MOVE, rand = rnd)
-      whiteZeroAgent = new ZeroAgent(model, encoder, ROUNDS_PER_MOVE, rand = rnd)
+      blackZeroAgent = new ZeroAgent(model, encoder, roundsPerMove, rand = rnd)
+      whiteZeroAgent = new ZeroAgent(model, encoder, roundsPerMove, rand = rnd)
 
       // without this call to newGame, it is mandatory that "clear_board" be called.
       newGame()

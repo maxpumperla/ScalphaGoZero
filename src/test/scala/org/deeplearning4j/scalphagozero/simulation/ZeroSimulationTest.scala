@@ -1,71 +1,47 @@
 package org.deeplearning4j.scalphagozero.simulation
 
 import java.io.File
+
 import org.deeplearning4j.nn.graph.ComputationGraph
+import org.deeplearning4j.scalphagozero.PATH_PREFIX
 import org.deeplearning4j.scalphagozero.agents.ZeroAgent
 import org.deeplearning4j.scalphagozero.encoders.ZeroEncoder
-//import org.nd4j.linalg.api.ndarray.INDArray
 import org.scalatest.funspec.AnyFunSpec
-import ZeroSimulationTest.RND
-import org.deeplearning4j.scalphagozero.PATH_PREFIX
-//import scala.collection.mutable.ListBuffer
+
 import scala.util.Random
 
 /**
-  * @author Barry Becker
+  * Legacy simulation smoke. Exact visit-count goldens were flaky across machines;
+  * Phase 2 keeps structural assertions only (see also integration/SelfPlayIntegrationTest).
   */
 class ZeroSimulationTest extends AnyFunSpec {
 
-  describe("A ZeroAgent selecting a move") {
-
+  describe("A ZeroAgent learning game") {
     val model: ComputationGraph =
       ComputationGraph.load(new File(PATH_PREFIX + "model_size_5_layers_2_test.model"), true)
 
     val encoder = new ZeroEncoder(5)
-    val blackAgent = new ZeroAgent(model, encoder, roundsPerMove = 20, c = 2.0, rand = RND)
-    val whiteAgent = new ZeroAgent(model, encoder, roundsPerMove = 20, c = 2.0, rand = RND)
-    ZeroSimulator.simulateLearningGame(blackAgent, whiteAgent)
+    val rnd = new Random(1)
+    val blackAgent = new ZeroAgent(model, encoder, roundsPerMove = 10, c = 2.0, rand = rnd)
+    val whiteAgent = new ZeroAgent(model, encoder, roundsPerMove = 10, c = 2.0, rand = new Random(2))
+    ZeroSimulator.simulateLearningGame(blackAgent, whiteAgent, verbose = false)
 
-    /* Comment test that passes locally, but not on build server
-    // check rewards, states, visitCounts
-    it("black collector should have these visitCounts, rewards, and states") {
-      val vc: ListBuffer[INDArray] = blackAgent.collector.visitCounts
-      assert(vc.size == 32)
+    it("records experience for both agents") {
+      assert(blackAgent.collector.states.nonEmpty)
+      assert(whiteAgent.collector.states.nonEmpty)
+    }
 
-      println(vc.mkString(", "))
-      assertResult(
-        strip(
-          """[[    1.0000,    1.0000,         0,         0,         0,    1.0000,         0,    1.0000,    1.0000,    1.0000,    1.0000,    1.0000,    1.0000,    1.0000,    1.0000,    1.0000,    1.0000,         0,    1.0000,    1.0000,    1.0000,    1.0000,    1.0000,    1.0000,    1.0000,         0]], [[    1.0000,    1.0000,    1.0000,         0,         0,    1.0000,         0,    1.0000,    1.0000,    1.0000,    1.0000,    1.0000,    1.0000,    1.0000,    1.0000,    1.0000,    1.0000,    1.0000,    1.0000,         0,    1.0000,    1.0000,    1.0000,    1.0000,         0,         0]], [[    1.0000,    1.0000,    1.0000,         0,         0,    1.0000,         0,    1.0000,         0,    1.0000,    1.0000,    1.0000,         0,    1.0000,    1.0000,    1.0000,    1.0000,    1.0000,    1.0000,         0,    1.0000,    1.0000,    1.0000,    1.0000,         0,    2.0000]], [[    1.0000,    1.0000,    1.0000,         0,    1.0000,    1.0000,    1.0000,         0,         0,    1.0000,    1.0000,    1.0000,         0,    1.0000,    1.0000,    1.0000,    1.0000,    1.0000,    1.0000,         0,    1.0000,    1.0000,    1.0000,         0,         0,    2.0000]], [[         0,         0,    1.0000,    1.0000,    1.0000,    1.0000,    1.0000,         0,         0,    1.0000,    1.0000,    1.0000,         0,    1.0000,    1.0000,    1.0000,    1.0000,    1.0000,    1.0000,         0,    1.0000,    1.0000,    3.0000,         0,         0,    1.0000]], [[         0,         0,    1.0000,    1.0000,    1.0000,    1.0000,    1.0000,         0,         0,    1.0000,    1.0000,    1.0000,         0,    1.0000,    1.0000,    1.0000,    1.0000,    1.0000,    1.0000,         0,         0,    1.0000,         0,         0,         0,    5.0000]], [[         0,         0,    1.0000,    1.0000,    1.0000,    1.0000,    1.0000,         0,         0,    1.0000,         0,         0,         0,    1.0000,    1.0000,    1.0000,    1.0000,    1.0000,    1.0000,         0,         0,    1.0000,         0,         0,         0,    7.0000]], [[    8.0000,         0,    1.0000,    1.0000,    1.0000,         0,    1.0000,         0,         0,         0,         0,         0,         0,    1.0000,    1.0000,    1.0000,    1.0000,    1.0000,    1.0000,         0,         0,    1.0000,         0,         0,         0,    1.0000]], [[         0,         0,    1.0000,    1.0000,    1.0000,         0,    1.0000,         0,         0,         0,         0,         0,         0,    4.0000,    1.0000,    1.0000,    1.0000,    1.0000,         0,         0,         0,    1.0000,         0,         0,         0,    7.0000]], [[         0,         0,    1.0000,    1.0000,    1.0000,         0,    1.0000,         0,         0,         0,         0,         0,         0,         0,    1.0000,    1.0000,         0,    1.0000,         0,         0,         0,   12.0000,         0,         0,         0,    1.0000]], [[         0,         0,    1.0000,    1.0000,    1.0000,         0,    1.0000,         0,         0,         0,         0,         0,         0,         0,         0,   15.0000,         0,         0,         0,         0,         0,         0,         0,         0,         0,    1.0000]], [[         0,         0,         0,    1.0000,    1.0000,         0,    1.0000,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,   11.0000,         0,         0,    5.0000,         0,         0,         0,         0,    1.0000]], [[         0,         0,         0,    1.0000,    1.0000,         0,    1.0000,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,    2.0000,         0,         0,         0,    7.0000,    7.0000,         0,         0,    1.0000]], [[         0,         0,         0,    1.0000,    1.0000,         0,   17.0000,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,    1.0000]], [[         0,         0,         0,    1.0000,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,   18.0000,         0,         0,         0,         0,         0,         0,         0,    1.0000]], [[         0,         0,         0,    1.0000,         0,         0,         0,         0,         0,         0,         0,         0,    1.0000,         0,         0,         0,    1.0000,         0,         0,         0,    1.0000,    1.0000,         0,         0,         0,   15.0000]], [[         0,         0,         0,    1.0000,         0,         0,         0,         0,         0,         0,         0,         0,    1.0000,         0,         0,         0,         0,         0,         0,         0,         0,    1.0000,         0,         0,         0,   17.0000]], [[         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,   18.0000,         0,         0,    1.0000,    1.0000]], [[         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,   18.0000,         0,         0,         0,         0,         0,         0,         0,    1.0000,    1.0000]], [[    1.0000,    1.0000,         0,         0,         0,    1.0000,    1.0000,    1.0000,    1.0000,         0,    1.0000,         0,    1.0000,    1.0000,         0,    1.0000,    1.0000,    1.0000,         0,         0,    1.0000,    1.0000,    5.0000,         0,         0,    1.0000]], [[    7.0000,    1.0000,         0,         0,         0,    1.0000,    1.0000,    1.0000,    1.0000,         0,    1.0000,         0,    1.0000,    1.0000,         0,         0,    1.0000,    1.0000,         0,         0,    1.0000,    1.0000,         0,         0,         0,    1.0000]], [[         0,    1.0000,         0,         0,         0,         0,    1.0000,    1.0000,    1.0000,         0,         0,         0,    1.0000,   10.0000,         0,         0,    1.0000,    1.0000,         0,         0,    1.0000,    1.0000,         0,         0,         0,    1.0000]], [[         0,   12.0000,         0,         0,         0,         0,    1.0000,         0,    1.0000,         0,         0,         0,    1.0000,         0,         0,         0,    1.0000,    1.0000,         0,         0,    1.0000,    1.0000,         0,         0,         0,    1.0000]], [[         0,         0,         0,         0,         0,         0,         0,         0,    1.0000,         0,         0,         0,    1.0000,         0,         0,         0,    1.0000,         0,         0,         0,   15.0000,    1.0000,         0,         0,         0,    1.0000]], [[         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,   14.0000,         0,         0,         0,         0,    5.0000,         0,         0,         0,    1.0000]], [[         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,   20.0000]], [[         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,   20.0000]], [[         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,   20.0000]], [[         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,   20.0000]], [[         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,   20.0000]], [[   10.0000,    9.0000,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,    1.0000]], [[         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,         0,   20.0000]]"""
-        )
-      ) {
-        vc.mkString(", ")
-      }
+    it("pairs rewards with decisions and uses opposite signs") {
+      assert(blackAgent.collector.rewards.size == blackAgent.collector.states.size)
+      assert(whiteAgent.collector.rewards.size == whiteAgent.collector.states.size)
+      val b = blackAgent.collector.rewards.head.getDouble(0.toLong)
+      val w = whiteAgent.collector.rewards.head.getDouble(0.toLong)
+      assert(b == -w)
+    }
 
-      val rewards: ListBuffer[INDArray] = blackAgent.collector.rewards
-      assertResult(
-        strip(
-          """-1.0000, -1.0000, -1.0000, -1.0000, -1.0000, -1.0000, -1.0000, -1.0000, -1.0000, -1.0000, -1.0000, -1.0000, -1.0000, -1.0000, -1.0000, -1.0000, -1.0000, -1.0000, -1.0000, -1.0000, -1.0000, -1.0000, -1.0000, -1.0000, -1.0000, -1.0000, -1.0000, -1.0000, -1.0000, -1.0000, -1.0000, -1.0000"""
-        )
-      ) {
-        rewards.mkString(", ")
-      }
-    }*/
-
-    /* Comment test that passes locally, but not on build server
-    it("white collector should have these visitCounts, rewards, and states") {
-      // check rewards states, visitCounts
-      val rewards: ListBuffer[INDArray] = whiteAgent.collector.rewards
-      assertResult(
-        strip(
-          """1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000"""
-        )
-      ) {
-        rewards.mkString(", ")
-      }
-    }*/
+    it("visit-count vectors match encoder.numMoves") {
+      assert(blackAgent.collector.visitCounts.head.shape()(1) == encoder.numMoves)
+      assert(whiteAgent.collector.visitCounts.head.shape()(1) == encoder.numMoves)
+    }
   }
-}
-
-object ZeroSimulationTest {
-  val RND = new Random(1)
 }
