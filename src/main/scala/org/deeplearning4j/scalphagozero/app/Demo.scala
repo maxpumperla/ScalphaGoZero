@@ -58,7 +58,7 @@ class Demo() {
 
     val humanAgent = new HumanAgent()
     val komi = input.getInteger("How much komi for white? 0.5 +", 6, 0, 7)
-    ZeroSimulator.simulateGame(blackAgent, humanAgent, blackAgent.encoder.boardSize, komi + 0.5f)
+    val _ = ZeroSimulator.simulateGame(blackAgent, humanAgent, blackAgent.encoder.boardSize, komi + 0.5f)
   }
 
   /** Either a new DualResnetModel or one that has been pre-trained */

@@ -21,14 +21,24 @@ ThisBuild / assemblyMergeStrategy := {
 // JCenter is gone; gonector still lives on some JCenter mirrors (e.g. Aliyun)
 resolvers += "Aliyun Maven" at "https://maven.aliyun.com/repository/public"
 
-// CPU backend with explicit Apple Silicon natives.
+// CPU backend with OS-specific natives.
 // nd4j-native-platform does not reliably pull macosx-arm64; see DL4J issue #9860.
 lazy val dl4jVersion = "1.0.0-M2.1"
+lazy val openblasVersion = "0.3.21-1.5.8"
+lazy val nativeClassifier: String = {
+  val os = sys.props("os.name").toLowerCase
+  val arch = sys.props("os.arch").toLowerCase
+  val isArm = arch == "aarch64" || arch == "arm64"
+  if (os.contains("mac")) if (isArm) "macosx-arm64" else "macosx-x86_64"
+  else if (os.contains("linux")) if (isArm) "linux-arm64" else "linux-x86_64"
+  else if (os.contains("windows")) "windows-x86_64"
+  else "linux-x86_64"
+}
 lazy val dl4j = Seq(
   "org.deeplearning4j" % "deeplearning4j-core" % dl4jVersion,
   "org.nd4j" % "nd4j-native" % dl4jVersion,
-  "org.nd4j" % "nd4j-native" % dl4jVersion classifier "macosx-arm64",
-  "org.bytedeco" % "openblas" % "0.3.21-1.5.8" classifier "macosx-arm64"
+  "org.nd4j" % "nd4j-native" % dl4jVersion classifier nativeClassifier,
+  "org.bytedeco" % "openblas" % openblasVersion classifier nativeClassifier
 )
 
 // Java agent needed for ObjectSizer
@@ -48,19 +58,32 @@ libraryDependencies ++= Seq(
   "org.scalatest" %% "scalatest" % "3.2.19" % Test
 ) ++ dl4j
 
-Compile / run / fork := true
-Compile / run / javaOptions ++= Seq(
-  "-Xms2G",
-  "-Xmx8G",
-  "-Dorg.bytedeco.javacpp.maxbytes=2G",
-  "-Dorg.bytedeco.javacpp.maxphysicalbytes=11G", // Xmx + maxbytes + eps
+lazy val jvmOpenFlags = Seq(
   // Allow clouseau ObjectSizer reflective access on JDK 16+
   "--add-opens=java.base/java.util=ALL-UNNAMED",
   "--add-opens=java.base/java.lang=ALL-UNNAMED",
   "--add-opens=java.base/java.lang.reflect=ALL-UNNAMED",
   "--add-opens=java.base/java.nio=ALL-UNNAMED",
-  "--add-opens=java.base/sun.nio.ch=ALL-UNNAMED"
+  "--add-opens=java.base/sun.nio.ch=ALL-UNNAMED",
+  // ND4J/JavaCPP native access on JDK 22+
+  "--enable-native-access=ALL-UNNAMED"
 )
+
+Compile / run / fork := true
+Compile / run / javaOptions ++= Seq(
+  "-Xms2G",
+  "-Xmx8G",
+  "-Dorg.bytedeco.javacpp.maxbytes=2G",
+  "-Dorg.bytedeco.javacpp.maxphysicalbytes=11G" // Xmx + maxbytes + eps
+) ++ jvmOpenFlags
+
+Test / fork := true
+Test / javaOptions ++= Seq(
+  "-Xms512M",
+  "-Xmx2G",
+  "-Dorg.bytedeco.javacpp.maxbytes=512M",
+  "-Dorg.bytedeco.javacpp.maxphysicalbytes=3G"
+) ++ jvmOpenFlags
 
 pomExtra :=
   <url>https://github.com/maxpumperla/ScalphaGoZero</url>

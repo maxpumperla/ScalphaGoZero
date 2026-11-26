@@ -15,20 +15,32 @@ object ZeroSimulator {
 
   val DEBUG = false
 
-  def simulateGame(blackAgent: Agent, whiteAgent: Agent, boardSize: Int, komi: Float = DEFAULT_KOMI): Unit = {
+  def simulateGame(
+      blackAgent: Agent,
+      whiteAgent: Agent,
+      boardSize: Int,
+      komi: Float = DEFAULT_KOMI,
+      verbose: Boolean = true
+  ): GameResult = {
 
     val game = GameState.newGame(boardSize)
     val agents: Map[Player, Agent] = Map(BlackPlayer -> blackAgent, WhitePlayer -> whiteAgent)
 
-    val gameResult = doSimulation(game, agents, komi)
-    println(gameResult.toDebugString)
+    val gameResult = doSimulation(game, agents, komi, verbose)
+    if (verbose) println(gameResult.toDebugString)
+    gameResult
   }
 
   /**
     * Two agents play against each other and the collectors accumulate the knowledge gained
     * so that it can later be used for training.
     */
-  def simulateLearningGame(blackAgent: ZeroAgent, whiteAgent: ZeroAgent, komi: Float = DEFAULT_KOMI): Unit = {
+  def simulateLearningGame(
+      blackAgent: ZeroAgent,
+      whiteAgent: ZeroAgent,
+      komi: Float = DEFAULT_KOMI,
+      verbose: Boolean = true
+  ): Unit = {
 
     val encoder = blackAgent.encoder
     val boardSize = encoder.boardSize
@@ -45,7 +57,7 @@ object ZeroSimulator {
     blackCollector.beginEpisode()
     whiteCollector.beginEpisode()
 
-    val gameResult = doSimulation(game, agents, komi)
+    val gameResult = doSimulation(game, agents, komi, verbose)
 
     gameResult.winner match {
       case BlackPlayer =>
@@ -58,22 +70,39 @@ object ZeroSimulator {
   }
 
   /** The 2 agents play a game against either other */
-  private def doSimulation(initialState: GameState, agents: Map[Player, Agent], komi: Float): GameResult = {
-    println(">>> Starting a new game.")
+  private def doSimulation(
+      initialState: GameState,
+      agents: Map[Player, Agent],
+      komi: Float,
+      verbose: Boolean
+  ): GameResult = {
+    if (verbose) println(">>> Starting a new game.")
     var game = initialState
+    var invalidStreak = 0
     while (!game.isOver) {
       val nextMove = agents(game.nextPlayer).selectMove(game)
 
       if (game.isValidMove(nextMove)) {
-        println(game.nextPlayer + " " + nextMove.toString)
+        invalidStreak = 0
+        if (verbose) println(game.nextPlayer + " " + nextMove.toString)
         game = game.applyMove(nextMove)
-        println(game.board)
+        if (verbose) println(game.board)
       } else {
-        println(game.nextPlayer + " made an invalid move: " + nextMove + ". Try again.")
+        invalidStreak += 1
+        if (verbose)
+          println(game.nextPlayer + " made an invalid move: " + nextMove + ". Try again.")
+        // Avoid hanging the benchmark if an agent repeatedly returns illegal moves.
+        if (invalidStreak >= 5) {
+          if (verbose) println("Too many invalid moves; forcing pass.")
+          game = game.applyMove(Move.Pass)
+          invalidStreak = 0
+        }
       }
     }
-    println(">>> Simulation finished.")
-    println()
+    if (verbose) {
+      println(">>> Simulation finished.")
+      println()
+    }
     game.gameResult(komi).get
   }
 }

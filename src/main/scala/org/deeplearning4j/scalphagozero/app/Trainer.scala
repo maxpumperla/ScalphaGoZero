@@ -14,35 +14,41 @@ import Trainer.DEFAULT_BATCH_SIZE
 case class Trainer(batchSize: Int = DEFAULT_BATCH_SIZE) {
 
   /** Play game simulations in batches, and train the black model incrementally after each batch of simulated games. */
-  def runSimulationsAndTrain(episodes: Int, blackAgent: ZeroAgent, whiteAgent: ZeroAgent): Unit = {
+  def runSimulationsAndTrain(
+      episodes: Int,
+      blackAgent: ZeroAgent,
+      whiteAgent: ZeroAgent,
+      verbose: Boolean = true
+  ): TrainingStats = {
 
     var simulationTime: Long = 0
     var trainingTime: Long = 0
 
     for (i <- 1 to episodes) {
-      println("episode " + i)
+      if (verbose) println("episode " + i)
       val startSim = System.currentTimeMillis()
-      ZeroSimulator.simulateLearningGame(blackAgent, whiteAgent)
+      ZeroSimulator.simulateLearningGame(blackAgent, whiteAgent, verbose = verbose)
       simulationTime += (System.currentTimeMillis() - startSim)
 
       if (i % batchSize == 0) {
-        trainingTime += train(blackAgent, whiteAgent)
+        trainingTime += train(blackAgent, whiteAgent, verbose)
       }
     }
 
     if (episodes % batchSize != 0) {
-      trainingTime += train(blackAgent, whiteAgent) // train based on those leftover at the end
+      trainingTime += train(blackAgent, whiteAgent, verbose) // train based on those leftover at the end
     }
 
-    printPerformance(simulationTime, trainingTime, episodes)
+    val stats = TrainingStats(simulationTime, trainingTime, episodes, batchSize)
+    if (verbose) printPerformance(stats)
+    stats
   }
 
-  /** @return time in seconds spent training */
-  private def train(blackAgent: ZeroAgent, whiteAgent: ZeroAgent): Long = {
+  /** @return time in milliseconds spent training */
+  private def train(blackAgent: ZeroAgent, whiteAgent: ZeroAgent, verbose: Boolean): Long = {
     val startTraining = System.currentTimeMillis()
 
-    // ... and collect the joint experience
-    println(">>> Now combining experience from self-play.")
+    if (verbose) println(">>> Now combining experience from self-play.")
     val experience = ZeroExperienceBuffer.combineExperience(
       List(
         blackAgent.retrieveAndClearCollector(),
@@ -50,15 +56,14 @@ case class Trainer(batchSize: Int = DEFAULT_BATCH_SIZE) {
       )
     )
 
-    // Use experience data to train one of the agents.
-    println(">>> Now using that experience to train the deep neural net for black.")
+    if (verbose) println(">>> Now using that experience to train the deep neural net for black.")
     blackAgent.train(experience)
 
     System.currentTimeMillis() - startTraining
   }
 
   /** Print statistics that can be added to /performance/performance-results.csv */
-  private def printPerformance(simulationTime: Long, trainingTime: Long, numEpisodes: Int): Unit = {
+  private def printPerformance(stats: TrainingStats): Unit = {
     println()
     println("Consider entering the following information on a new row in /performance/performance-results.csv")
 
@@ -67,14 +72,13 @@ case class Trainer(batchSize: Int = DEFAULT_BATCH_SIZE) {
     println("ProcessorArch: " + System.getenv("PROCESSOR_ARCHITECTURE"))
     println("Available processors (cores): " + Runtime.getRuntime.availableProcessors)
     println("Total memory available to JVM (mega-bytes): " + Runtime.getRuntime.totalMemory / 1000000)
-    println("numEpisodes = " + numEpisodes)
-    println("batchSize = " + batchSize)
-    println("Time (in seconds) spent running simulations: " + (simulationTime / 1000).toInt)
-    println("Time (in seconds) spent running training: " + (trainingTime / 1000).toInt)
-    val numBatches = numEpisodes / batchSize
-    println("Time (in seconds) spent running training per batch: " + (trainingTime / (numBatches * 1000)))
-    if (numEpisodes > 0) {
-      println("Average seconds per episode: " + (simulationTime / numEpisodes / 1000).toInt)
+    println("numEpisodes = " + stats.numEpisodes)
+    println("batchSize = " + stats.batchSize)
+    println("Time (in seconds) spent running simulations: " + (stats.simulationTimeMs / 1000).toInt)
+    println("Time (in seconds) spent running training: " + (stats.trainingTimeMs / 1000).toInt)
+    println("Time (in seconds) spent running training per batch: " + stats.secondsTrainingPerBatch)
+    if (stats.numEpisodes > 0) {
+      println("Average seconds per episode: " + stats.secondsPerEpisode.toInt)
     }
     println()
   }

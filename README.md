@@ -1,4 +1,4 @@
-# ScalphaGoZero [![Build Status](https://travis-ci.org/maxpumperla/ScalphaGoZero.svg?branch=master)](https://travis-ci.org/maxpumperla/ScalphaGoZero)
+# ScalphaGoZero [![CI](https://github.com/barrybecker4/ScalphaGoZero/actions/workflows/ci.yml/badge.svg)](https://github.com/barrybecker4/ScalphaGoZero/actions/workflows/ci.yml)
 
 ScalphaGoZero is an independent implementation of DeepMind's AlphaGo Zero in Scala, 
 using [Deeplearning4J (DL4J)](https://deeplearning4j.org/) to run neural networks. 
@@ -56,7 +56,30 @@ It will attempt to load the model file from the `models` directory based on the 
 
 ![Sabaki play with ScalphaGoZero engine](images/sabaki_gtp_game.PNG)
 
-When running, inofrmation and errors are logged to output.log.
+When running, information and errors are logged to output.log.
+
+### Benchmarks (Phase 0 baseline)
+
+Use the non-interactive benchmark harness to measure training throughput and a small-board strength proxy against the frozen 5×5 checkpoint in `models/`.
+
+```bash
+# Tiny harness check (seconds–minutes)
+sbt "runMain org.deeplearning4j.scalphagozero.app.ScalphaGoZero benchmark --config smoke"
+
+# Official modernization baselines (can take a long time on CPU)
+sbt "runMain org.deeplearning4j.scalphagozero.app.ScalphaGoZero benchmark --config A"
+sbt "runMain org.deeplearning4j.scalphagozero.app.ScalphaGoZero benchmark --config B"
+```
+
+Results append to [`performance/benchmark-results.csv`](performance/benchmark-results.csv). Historical 2020 GPU timings remain in [`performance/performance-results.csv`](performance/performance-results.csv) for reference only (different hardware/stack).
+
+| Config | Board | Blocks | MCTS rounds | Episodes | Eval games |
+|--------|------:|-------:|------------:|---------:|-----------:|
+| smoke  | 5     | 2      | 5           | 2        | 2          |
+| A      | 5     | 2      | 50          | 20       | 10         |
+| B      | 5     | 2      | 100         | 50       | 10         |
+
+Optional overrides: `--rounds`, `--episodes`, `--batch`, `--eval-games`, `--eval-rounds`, `--seed`, `--model`.
 
 ## Core Concepts
 
