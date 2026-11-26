@@ -27,11 +27,11 @@ class ModelSaveLoadIntegrationTest extends AnyFunSpec {
     val probe = encoder.encode(GameState.newGame(5))
     val before = model.predict(probe, encoder.encodeShape)
 
-    val tmp = Files.createTempFile("scalphago-roundtrip-", ".model")
+    val tmp = Files.createTempFile("scalphago-roundtrip-", ".storch")
     tmp.toFile.deleteOnExit()
     model.save(tmp)
 
-    val reloaded = PolicyValueModels.load(MlBackend.Dl4j, tmp)
+    val reloaded = PolicyValueModels.load(MlBackend.Storch, tmp)
     val after = reloaded.predict(probe, encoder.encodeShape)
 
     it("reloaded policy head matches saved model") {

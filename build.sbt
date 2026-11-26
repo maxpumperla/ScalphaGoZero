@@ -1,14 +1,14 @@
 organization := "org.deeplearning4j"
 name := "ScalphaGoZero"
 version := "1.0.1"
-description := "An independent implementation of DeepMind's AlphaGoZero in Scala (PolicyValueModel; DL4J default backend)"
+description := "An independent implementation of DeepMind's AlphaGoZero in Scala (PolicyValueModel; Storch default backend)"
 licenses += "Apache License, Version 2.0" -> url("http://www.apache.org/licenses/LICENSE-2.0.txt")
 
 scalafmtOnCompile := false
 Compile / run / connectInput := true
 
-// Phase 4: Scala 3.3 LTS (required for Storch evaluation in Phase 5)
-scalaVersion := "3.3.9"
+// Storch (storch_core 0.7.6) ships TASTy from Scala 3.6.x — must use >= 3.6.4 (3.3 LTS cannot read it).
+scalaVersion := "3.6.4"
 
 ThisBuild / assemblyMergeStrategy := {
   case PathList("META-INF", "MANIFEST.MF") => MergeStrategy.discard
@@ -21,10 +21,13 @@ ThisBuild / assemblyMergeStrategy := {
 // JCenter is gone; gonector is not on Maven Central — use a public JCenter mirror.
 resolvers += "Aliyun Maven" at "https://maven.aliyun.com/repository/public"
 
-// Phase 3 finding: 1.0.0-M2.1 is still the latest DL4J/ND4J release on Maven Central.
-// OpenBLAS must stay on the JavaCPP line bundled with this ND4J release (1.5.8).
-lazy val dl4jVersion = "1.0.0-M2.1"
-lazy val openblasVersion = "0.3.21-1.5.8"
+// Phase 5/6: Storch (Maven Central publish of the storch.dev lineage) + LibTorch natives.
+// Official `dev.storch` snapshots are no longer resolvable; `io.github.mullerhai:storch_core`
+// is the published artifact (same torch.* API, JavaCPP 1.5.12). DL4J/ND4J removed from the
+// main runtime classpath (JavaCPP 1.5.8 clash).
+lazy val storchVersion = "0.7.6-1.5.12"
+lazy val pytorchVersion = "2.7.1-1.5.12"
+lazy val openblasTorchVersion = "0.3.30-1.5.12"
 lazy val nativeClassifier: String = {
   val os = sys.props("os.name").toLowerCase
   val arch = sys.props("os.arch").toLowerCase
@@ -34,11 +37,11 @@ lazy val nativeClassifier: String = {
   else if (os.contains("windows")) "windows-x86_64"
   else "linux-x86_64"
 }
-lazy val dl4j = Seq(
-  "org.deeplearning4j" % "deeplearning4j-core" % dl4jVersion,
-  "org.nd4j" % "nd4j-native" % dl4jVersion,
-  "org.nd4j" % "nd4j-native" % dl4jVersion classifier nativeClassifier,
-  "org.bytedeco" % "openblas" % openblasVersion classifier nativeClassifier
+lazy val storch = Seq(
+  "io.github.mullerhai" %% "storch_core" % storchVersion,
+  "org.bytedeco" % "pytorch" % pytorchVersion,
+  "org.bytedeco" % "pytorch" % pytorchVersion classifier nativeClassifier,
+  "org.bytedeco" % "openblas" % openblasTorchVersion classifier nativeClassifier
 )
 
 val main = Some("org.deeplearning4j.scalphagozero.app.ScalphaGoZero")
@@ -47,11 +50,10 @@ assembly / mainClass := main
 
 classpathTypes += "maven-plugin"
 libraryDependencies ++= Seq(
-  // Stay on logback 1.2.x to avoid forcing SLF4J 2.x against DL4J's transitive SLF4J 1.7
   "ch.qos.logback" % "logback-classic" % "1.2.13",
-  "org.li-soft.gonector" % "gonector" % "1.1.1", // GTP (JCenter mirror only)
+  "org.li-soft.gonector" % "gonector" % "1.1.1",
   "org.scalatest" %% "scalatest" % "3.2.18" % Test
-) ++ dl4j
+) ++ storch
 
 lazy val jvmOpenFlags = Seq(
   "--add-opens=java.base/java.util=ALL-UNNAMED",
@@ -66,19 +68,23 @@ Compile / run / fork := true
 Compile / run / javaOptions ++= Seq(
   "-Xms2G",
   "-Xmx8G",
-  "-Dorg.bytedeco.javacpp.maxbytes=2G",
-  "-Dorg.bytedeco.javacpp.maxphysicalbytes=11G"
+  "-Dorg.bytedeco.javacpp.maxbytes=4G",
+  "-Dorg.bytedeco.javacpp.maxphysicalbytes=12G"
 ) ++ jvmOpenFlags
 
 Test / fork := true
+Test / parallelExecution := false
+Global / concurrentRestrictions += Tags.limit(Tags.Test, 1)
 Test / javaOptions ++= Seq(
   "-Xms512M",
-  "-Xmx2G",
-  "-Dorg.bytedeco.javacpp.maxbytes=512M",
-  "-Dorg.bytedeco.javacpp.maxphysicalbytes=3G"
+  "-Xmx4G",
+  // Dual-ResNet (256-ch) .storch loads are multi-hundred-MB native; keep headroom for GTP suite.
+  "-Dorg.bytedeco.javacpp.maxbytes=2G",
+  "-Dorg.bytedeco.javacpp.maxphysicalbytes=6G",
+  // Avoid JavaCPP Pointer GC racing LibTorch during long suites (SIGSEGV in libjnitorch).
+  "-Dorg.bytedeco.javacpp.nopointergc=true"
 ) ++ jvmOpenFlags
 
-// ScalaTest assert returns Assertion; multi-assert `it` blocks trip -Wnonunit-statement under tpolecat.
 import org.typelevel.scalacoptions.ScalacOptions
 Test / tpolecatExcludeOptions += ScalacOptions.warnNonUnitStatement
 

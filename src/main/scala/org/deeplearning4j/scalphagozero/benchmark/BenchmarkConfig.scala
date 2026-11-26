@@ -20,14 +20,14 @@ final case class BenchmarkConfig(
     seed: Long,
     loadPretrained: Boolean,
     pretrainedModelPath: String,
-    /** ML backend name: dl4j (default) or storch. */
-    mlBackend: String = "dl4j"
+    /** ML backend name: storch (default) or dl4j (removed from classpath). */
+    mlBackend: String = "storch"
 )
 
 object BenchmarkConfig {
 
   val MODELS_PATH = "models/"
-  val DEFAULT_PRETRAINED_5x5 = s"${MODELS_PATH}model_size_5_layers_2.model"
+  val DEFAULT_PRETRAINED_5x5 = s"${MODELS_PATH}model_size_5_layers_2.storch"
 
   val A: BenchmarkConfig = BenchmarkConfig(
     name = "A",
@@ -40,7 +40,8 @@ object BenchmarkConfig {
     evalRoundsPerMove = 25,
     seed = 1L,
     loadPretrained = false,
-    pretrainedModelPath = DEFAULT_PRETRAINED_5x5
+    pretrainedModelPath = DEFAULT_PRETRAINED_5x5,
+    mlBackend = "storch"
   )
 
   val B: BenchmarkConfig = BenchmarkConfig(
@@ -54,7 +55,8 @@ object BenchmarkConfig {
     evalRoundsPerMove = 50,
     seed = 1L,
     loadPretrained = false,
-    pretrainedModelPath = DEFAULT_PRETRAINED_5x5
+    pretrainedModelPath = DEFAULT_PRETRAINED_5x5,
+    mlBackend = "storch"
   )
 
   val Smoke: BenchmarkConfig = BenchmarkConfig(
@@ -68,7 +70,8 @@ object BenchmarkConfig {
     evalRoundsPerMove = 5,
     seed = 1L,
     loadPretrained = false,
-    pretrainedModelPath = DEFAULT_PRETRAINED_5x5
+    pretrainedModelPath = DEFAULT_PRETRAINED_5x5,
+    mlBackend = "storch"
   )
 
   def byName(name: String): BenchmarkConfig =

@@ -1,13 +1,14 @@
 package org.deeplearning4j.scalphagozero.gtp
 
 import org.lisoft.gonector.{ GoEngine, Move, Player }
+import scala.compiletime.uninitialized
 import scala.util.Random
 
 // Implementation ported from example provided in README of https://github.com/EmilyBjoerk/gonector
 case class RandomGoEngine() extends GoEngine {
   private var size = 0
   final private val rng = new Random()
-  private var board: Array[Player] = _
+  private var board: Array[Player] = uninitialized
 
   override def getName = "Random Engine"
   override def getVersion = "0.0.1"

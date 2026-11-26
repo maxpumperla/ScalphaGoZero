@@ -14,7 +14,7 @@ object MlBackend {
         throw new IllegalArgumentException(s"Unknown ML backend '$other'. Use dl4j or storch.")
     }
 
-  /** Default: DL4J so existing `.model` ZIP checkpoints keep working. */
+  /** Default: Storch (Phase 6 migration). */
   def fromEnvOrDefault: MlBackend =
-    sys.env.get("SCALPHAGO_ML_BACKEND").map(fromString).getOrElse(MlBackend.Dl4j)
+    sys.env.get("SCALPHAGO_ML_BACKEND").map(fromString).getOrElse(MlBackend.Storch)
 }

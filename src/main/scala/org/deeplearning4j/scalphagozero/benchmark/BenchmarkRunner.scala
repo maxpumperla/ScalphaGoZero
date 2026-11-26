@@ -63,7 +63,7 @@ class BenchmarkRunner(config: BenchmarkConfig) {
       scalphaGoVersion = BenchmarkRunner.ProjectVersion,
       gitSha = BenchmarkRunner.gitSha,
       scalaVersion = BenchmarkRunner.ScalaVersion,
-      nd4jVersion = BenchmarkRunner.Nd4jVersion,
+      nd4jVersion = BenchmarkRunner.StorchVersion,
       os = s"${System.getProperty("os.name")} ${System.getProperty("os.arch")}",
       cpu = Option(System.getenv("PROCESSOR_IDENTIFIER"))
         .orElse(Option(System.getProperty("os.arch")))
@@ -86,7 +86,7 @@ class BenchmarkRunner(config: BenchmarkConfig) {
       challengerWins = strength.challengerWins,
       opponentWins = strength.opponentWins,
       strengthWinRate = strength.winRate,
-      notes = s"phase6-ml-abstraction;backend=$backend;quiet-selfplay"
+      notes = s"phase6-storch-migration;backend=$backend;quiet-selfplay"
     )
 
     BenchmarkResult.appendCsv(result)
@@ -127,9 +127,11 @@ class BenchmarkRunner(config: BenchmarkConfig) {
 object BenchmarkRunner {
   val ProjectVersion = "1.0.1"
   /** Must match `scalaVersion` in build.sbt (not util.Properties — that reports the 2.13 stdlib under Scala 3). */
-  val ScalaVersion = "3.3.9"
-  /** Must match `dl4jVersion` in build.sbt (latest published DL4J/ND4J as of Phase 3). */
-  val Nd4jVersion = "1.0.0-M2.1"
+  val ScalaVersion = "3.6.4"
+  /** Must match `storchVersion` in build.sbt (Maven Central storch_core line). */
+  val StorchVersion = "0.7.6-1.5.12"
+  @deprecated("Use StorchVersion", "1.0.1")
+  val Nd4jVersion = StorchVersion
 
   def gitSha: String =
     try {
@@ -175,9 +177,8 @@ object BenchmarkRunner {
           throw new IllegalArgumentException(s"Unknown benchmark argument: $other")
       }
     }
-    // Env override if CLI did not set a non-default and env is present
     sys.env.get("SCALPHAGO_ML_BACKEND").foreach { b =>
-      if (config.mlBackend == "dl4j") config = config.copy(mlBackend = b)
+      if (config.mlBackend == "storch") config = config.copy(mlBackend = b)
     }
     config
   }

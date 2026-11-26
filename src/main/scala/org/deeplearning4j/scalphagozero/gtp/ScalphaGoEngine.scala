@@ -10,6 +10,7 @@ import org.deeplearning4j.scalphagozero.encoders.ZeroEncoder
 import org.deeplearning4j.scalphagozero.ml.{ MlBackend, PolicyValueModel, PolicyValueModels }
 import org.lisoft.gonector.{ GoEngine, Player }
 
+import scala.compiletime.uninitialized
 import scala.util.Random
 
 object ScalphaGoEngine {
@@ -24,8 +25,8 @@ object ScalphaGoEngine {
 
 /**
   * Implement Go Text Protocol (GTP) for ScalphaGoZero robot.
-  * The NN model is loaded from /models as `model_size_<boardSize>_layers_<numLayers>.model`
-  * (DL4J ZIP). Use [[MlBackend]] / `SCALPHAGO_ML_BACKEND` only when a matching checkpoint exists.
+  * The NN model is loaded from /models as `model_size_<boardSize>_layers_<numLayers>.storch`
+  * (Storch binary). Use [[MlBackend]] / `SCALPHAGO_ML_BACKEND` if a non-default backend is needed.
   *
   * @author Barry Becker
   */
@@ -33,19 +34,20 @@ case class ScalphaGoEngine(
     numLayers: Int = DEFAULT_NUM_LAYERS,
     rnd: Random = new Random(),
     roundsPerMove: Int = ROUNDS_PER_MOVE,
-    backend: MlBackend = MlBackend.Dl4j
+    backend: MlBackend = MlBackend.Storch
 ) extends GoEngine {
 
   private var boardSize = DEFAULT_SIZE
   private var komi = DEFAULT_KOMI
 
-  private var game: GameState = _
+  private var game: GameState = uninitialized
 
-  private var encoder: ZeroEncoder = _
-  private var model: PolicyValueModel = getModel(numLayers)
+  private var encoder: ZeroEncoder = uninitialized
+  private var model: PolicyValueModel = uninitialized
 
-  private var blackZeroAgent: ZeroAgent = _
-  private var whiteZeroAgent: ZeroAgent = _
+  private var blackZeroAgent: ZeroAgent = uninitialized
+  private var whiteZeroAgent: ZeroAgent = uninitialized
+  private var modelLoadedForSize: Int = -1
   val _ = resizeBoard(boardSize)
 
   def getName: String = NAME
@@ -65,7 +67,11 @@ case class ScalphaGoEngine(
     } else {
       boardSize = size
       encoder = ZeroEncoder(boardSize)
-      model = getModel(numLayers)
+      // Reload weights only when board size changes — avoids native OOM from repeated .storch loads.
+      if (modelLoadedForSize != boardSize) {
+        model = getModel(numLayers)
+        modelLoadedForSize = boardSize
+      }
 
       blackZeroAgent = new ZeroAgent(model, encoder, roundsPerMove, rand = rnd)
       whiteZeroAgent = new ZeroAgent(model, encoder, roundsPerMove, rand = rnd)
@@ -113,7 +119,7 @@ case class ScalphaGoEngine(
   def getGameState: GameState = game
 
   private def getModel(numLayers: Int): PolicyValueModel = {
-    val ext = if (backend == MlBackend.Dl4j) "model" else "storch"
+    val ext = if (backend == MlBackend.Storch) "storch" else "model"
     val fileName = s"models/model_size_${boardSize}_layers_$numLayers.$ext"
     PolicyValueModels.load(backend, Path.of(fileName))
   }

@@ -1,27 +1,35 @@
 package org.deeplearning4j.scalphagozero.integration
 
-import java.nio.file.Path
+import java.nio.file.{Files, Path}
 
 import org.deeplearning4j.scalphagozero.PATH_PREFIX
 import org.deeplearning4j.scalphagozero.agents.ZeroAgent
 import org.deeplearning4j.scalphagozero.board._
 import org.deeplearning4j.scalphagozero.encoders.ZeroEncoder
 import org.deeplearning4j.scalphagozero.ml.PolicyValueModel
-import org.deeplearning4j.scalphagozero.ml.dl4j.Dl4jPolicyValueModel
+import org.deeplearning4j.scalphagozero.ml.storch.StorchPolicyValueModel
 import org.deeplearning4j.scalphagozero.scoring.GameResult
 import org.deeplearning4j.scalphagozero.scoring.GameResult.DEFAULT_KOMI
 
 import scala.collection.mutable.ListBuffer
 import scala.util.Random
 
-/** Shared helpers for Phase 2 integration / smoke tests. */
+/** Shared helpers for integration / smoke tests (Storch checkpoints). */
 object IntegrationFixtures {
 
-  val TestModelPath: String = PATH_PREFIX + "model_size_5_layers_2_test.model"
-  val ProductionModelPath: String = "models/model_size_5_layers_2.model"
+  val TestModelPath: String = PATH_PREFIX + "model_size_5_layers_2_test.storch"
+  val ProductionModelPath: String = "models/model_size_5_layers_2.storch"
 
-  def loadTestModel(): PolicyValueModel =
-    Dl4jPolicyValueModel.load(Path.of(TestModelPath))
+  /** Load the frozen test checkpoint, creating it once if missing. Serialized via Storch native lock. */
+  def loadTestModel(): PolicyValueModel = {
+    val path = Path.of(TestModelPath)
+    if (!Files.exists(path)) {
+      Files.createDirectories(path.getParent)
+      val fresh = StorchPolicyValueModel.create(blocks = 2, planes = 11, boardSize = 5)
+      fresh.save(path)
+    }
+    StorchPolicyValueModel.load(path)
+  }
 
   def loadOrCreateAgents(
       roundsPerMove: Int,
@@ -41,10 +49,6 @@ object IntegrationFixtures {
       forcedPasses: Int
   )
 
-  /**
-    * Play one learning game while validating each selected move.
-    * Mirrors ZeroSimulator.simulateLearningGame but records legality for assertions.
-    */
   def playLearningGameValidating(
       blackAgent: ZeroAgent,
       whiteAgent: ZeroAgent,
@@ -99,14 +103,9 @@ object IntegrationFixtures {
     PlayedGame(result, moves.toList, illegalAttempts, forcedPasses)
   }
 
-  /** Snapshot a subset of model parameters for before/after comparison (DL4J only). */
   def paramFingerprint(model: PolicyValueModel): Array[Double] =
     model match {
-      case d: Dl4jPolicyValueModel =>
-        val params = d.graph.params()
-        val n = math.min(64, params.length().toInt)
-        Array.tabulate(n)(i => params.getDouble(i.toLong))
-      case _ =>
-        Array.emptyDoubleArray
+      case s: StorchPolicyValueModel => s.paramFingerprint()
+      case _                         => Array.emptyDoubleArray
     }
 }

@@ -56,7 +56,7 @@ class Demo() {
     val c: Character =
       input.charQuery("Do you want to load pre-trained model?", Seq('y', 'n'), Some('y'))
     if (c.toString.toUpperCase() == "Y") {
-      val defaultExt = if (backend == MlBackend.Dl4j) "model" else "storch"
+      val defaultExt = if (backend == MlBackend.Storch) "storch" else "model"
       val fname = input.textQuery(
         "Load from which file?",
         s"${MODELS_PATH}model_size_${encoder.boardSize}_layers_$numLayers.$defaultExt"
@@ -70,7 +70,7 @@ class Demo() {
       input.charQuery("Do you want to first save the result of this model?", Seq('y', 'n'), Some('y'))
     if (c.toString.toUpperCase() == "Y") {
       val backend = MlBackend.fromEnvOrDefault
-      val defaultExt = if (backend == MlBackend.Dl4j) "model" else "storch"
+      val defaultExt = if (backend == MlBackend.Storch) "storch" else "model"
       val fname =
         input.textQuery("Save to which file?", s"${MODELS_PATH}model_size_${size}_layers_$numLayers.$defaultExt")
       model.save(Path.of(fname))

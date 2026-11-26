@@ -1,62 +1,63 @@
-# ML backend decision (Phase 5 spike folded into Phase 6)
+# ML backend decision (Phase 5 spike + Phase 6 migration)
 
 **Date:** 2026-11-26  
-**Default backend:** `dl4j` (`MlBackend.Dl4j`)  
+**Default backend:** `storch` (`MlBackend.Storch`)  
 **Abstraction:** `org.deeplearning4j.scalphagozero.ml.PolicyValueModel`
 
 ## Goal
 
-Keep ScalphaGoZero trainable and GTP-compatible while making the neural net swappable
-(Storch preferred long-term, DJL as fallback, DL4J as control).
+Keep ScalphaGoZero trainable and GTP-compatible while making the neural net swappable.
+Storch was preferred; DJL was the fallback; DL4J was the control baseline.
+
+## Phase 5 spike outcome
+
+| Candidate | Result |
+|-----------|--------|
+| **Storch** (`io.github.mullerhai:storch_core:0.7.6-1.5.12` + LibTorch 2.7.1) | **Selected.** Dual ResNet create / train / infer / `.storch` save-load works on macos-arm64. |
+| Official `dev.storch` snapshots | Unusable (404). |
+| DJL + PyTorch | Not needed — Storch cleared the spike. |
+| DL4J 1.0.0-M2.1 (control) | Works historically, but JavaCPP **1.5.8** clashes with Storch’s **1.5.12** natives — cannot coexist on one classpath. |
+
+**Decision:** hard cutover to Storch. Drop DL4J/ND4J from the main runtime path rather than maintain a dual-native classpath.
 
 ## What shipped in Phase 6
 
 | Piece | Status |
 |-------|--------|
-| `PolicyValueModel` / `TrainingBatch` / `Prediction` | Done — agents, encoder, experience use JVM `Array[Float]` only |
-| `Dl4jPolicyValueModel` | Done — wraps `ComputationGraph`; loads/saves ZIP `.model` |
-| Factory `PolicyValueModels` + `--backend` / `SCALPHAGO_ML_BACKEND` | Done |
-| Storch Dual ResNet on classpath | **Deferred** — see blockers |
-| DJL adapter | Not started — same trait is the extension point |
+| `PolicyValueModel` / `TrainingBatch` / `Prediction` | Done — agents/encoder/experience use JVM `Array[Float]` NCHW |
+| `StorchPolicyValueModel` + `DualResNetNet` (256-ch residual) | Done — soft CE policy + MSE+sigmoid value |
+| Checkpoint format `.storch` | Done — custom binary state_dict (not compatible with DL4J ZIP `.model`) |
+| Factory `PolicyValueModels` + `--backend` / `SCALPHAGO_ML_BACKEND` | Done — default `storch`; `dl4j` fails fast |
+| DL4J adapters / Keras import / ND4J on classpath | Removed |
+| Fresh 5×5 / 9×9 checkpoints | Regenerated via `GenerateStorchCheckpoints` |
 
-## Scorecard
+## Scorecard (post-cutover)
 
-| Criterion | DL4J (control) | Storch (preferred) | DJL + PyTorch (fallback) |
-|-----------|----------------|--------------------|---------------------------|
-| Scala 3.3 fit | Works today | Designed for Scala 3 | Java-first; usable from Scala |
-| 5×5 train/infer | Green (CI + smoke) | Blocked by natives clash | Not prototyped |
-| Apple Silicon | CPU via nd4j-native | Needs LibTorch macosx-arm64 + matching JavaCPP | Possible via PyTorch engine |
-| Checkpoint story | Existing `.model` ZIP | Own format (`.storch`); no converter yet | Engine-specific |
-| Maintenance | Stale (last Maven 2022) | Active but snapshot / early | Active (Amazon) |
-| Migration cost | Zero (adapter) | High until JavaCPP unified | Medium |
+| Criterion | Storch (default) | DJL (fallback, unused) | DL4J (retired) |
+|-----------|------------------|------------------------|----------------|
+| Scala fit | Requires **3.6.4+** (TASTy from storch_core) | Java-first | Worked on 3.3 LTS |
+| 5×5 train/infer | Green | Not prototyped | Historical baseline |
+| Apple Silicon | LibTorch `macosx-arm64` | Possible | CPU via nd4j-native |
+| Checkpoints | `.storch` | Engine-specific | Legacy `.model` ZIP |
+| Maintenance | Active Maven Central publish | Active (Amazon) | Stale (last Maven 2022) |
 
-## Blocker: JavaCPP line clash
+## Recommendation (locked in)
 
-- Current DL4J/ND4J **1.0.0-M2.1** pulls OpenBLAS / JavaCPP **1.5.8**.
-- Official Storch install ([storch.dev](https://storch.dev/installation.html)) wants PyTorch / OpenBLAS **1.5.10**.
-- Loading both native stacks in one process is unreliable; we do **not** add Storch to the default
-  `libraryDependencies` until DL4J is removed or versions align.
-
-`StorchPolicyValueModel.create/load` therefore fails fast with a clear message; factory wiring is ready.
-
-## Recommendation
-
-1. **Stay on DL4J as the default runtime** behind `PolicyValueModel` (this phase).
-2. **Next migration step:** either (a) sbt subproject `storch` with its own JavaCPP line and no ND4J, or (b) hard cutover that drops DL4J and implements Dual ResNet in Storch (original Phase 6 exit criteria).
-3. **DJL:** implement `DjlPolicyValueModel` against the same trait if Storch remains blocked on macOS ARM; do not invent a second abstraction.
+1. **Ship Storch as the only production backend.**
+2. Keep `MlBackend.Dl4j` as a named enum value that throws, so CLI/env mistakes are clear.
+3. Revisit DJL only if Storch natives regress on a required platform.
 
 ## How to select a backend
 
 ```bash
-# default
-sbt "runMain … benchmark --config smoke"
+# default (storch)
+sbt "runMain org.deeplearning4j.scalphagozero.app.ScalphaGoZero benchmark --config smoke"
 
-# explicit
-sbt "runMain … benchmark --config smoke --backend dl4j"
-export SCALPHAGO_ML_BACKEND=dl4j
-
-# storch — fails until natives are enabled
+export SCALPHAGO_ML_BACKEND=storch
 sbt "runMain … benchmark --config smoke --backend storch"
+
+# regenerate checked-in Dual-ResNet weights
+sbt "runMain org.deeplearning4j.scalphagozero.app.GenerateStorchCheckpoints"
 ```
 
-GTP / Demo load `models/model_size_*_layers_*.model` via the DL4J adapter only.
+GTP / Demo / benchmarks load `models/model_size_*_layers_*.storch`.

@@ -1,13 +1,10 @@
 package org.deeplearning4j.scalphagozero.agents
 
-import java.nio.file.Path
-
 import org.deeplearning4j.scalphagozero.board.{ BlackPlayer, GameState, GoBoard }
 import org.deeplearning4j.scalphagozero.board.Move.Play
 import org.deeplearning4j.scalphagozero.encoders.ZeroEncoder
 import org.scalatest.funspec.AnyFunSpec
-import org.deeplearning4j.scalphagozero.PATH_PREFIX
-import org.deeplearning4j.scalphagozero.ml.dl4j.Dl4jPolicyValueModel
+import org.deeplearning4j.scalphagozero.integration.IntegrationFixtures
 
 import scala.util.Random
 
@@ -18,7 +15,7 @@ class ZeroAgentTest extends AnyFunSpec {
 
   describe("A ZeroAgent selecting a move") {
 
-    val model = Dl4jPolicyValueModel.load(Path.of(PATH_PREFIX + "model_size_5_layers_2_test.model"))
+    val model = IntegrationFixtures.loadTestModel()
     val encoder = new ZeroEncoder(5)
     val zeroAgent = new ZeroAgent(model, encoder, roundsPerMove = 20, c = 2.0, rand = new Random(1))
 
@@ -26,34 +23,10 @@ class ZeroAgentTest extends AnyFunSpec {
     val move = zeroAgent.selectMove(gameState)
 
     it("should have selected move") {
-      // Deterministic under Scala 3 HashMap order + encodeMove tie-break
-      assert(move == Play(5, 5))
+      // Deterministic under Scala 3 HashMap order + frozen Storch test checkpoint
+      assert(move == Play(4, 3))
     }
   }
-
-  /* comment test which passes locally, but fails on build server
-  describe("A ZeroAgent selecting and playing 2 moves") {
-
-    val model: ComputationGraph =
-      ComputationGraph.load(new File(PATH_PREFIX + "model_size_5_layers_2_test.model"), true)
-    val encoder = new ZeroEncoder(5)
-    val zeroAgent = new ZeroAgent(model, encoder, roundsPerMove = 100, c = 2.0, rand = new Random(1))
-
-    val gameState = createSimple5x5GameState()
-    var move = zeroAgent.selectMove(gameState)
-
-    val newGameState = gameState.applyMove(move)
-    move = zeroAgent.selectMove(newGameState)
-
-    it("should have selected move") {
-      assert(move === Play(1, 5))
-    }
-    // experience was not accumulates, so rewards, states, visitCounts are empty
-    it("collector should have these visitCounts") {
-      val a: ListBuffer[INDArray] = zeroAgent.collector.visitCounts
-      assert(a.isEmpty)
-    }
-  } */
 
   // 1 .O.O.
   // 2 OOOO.

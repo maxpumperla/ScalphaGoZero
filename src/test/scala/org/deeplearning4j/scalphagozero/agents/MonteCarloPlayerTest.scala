@@ -1,13 +1,11 @@
 package org.deeplearning4j.scalphagozero.agents
 
-import java.nio.file.Path
 import java.util.Random
 
-import org.deeplearning4j.scalphagozero.PATH_PREFIX
 import org.deeplearning4j.scalphagozero.board.{ BlackPlayer, GameState, GoBoard }
 import org.deeplearning4j.scalphagozero.board.Move.Play
 import org.deeplearning4j.scalphagozero.encoders.ZeroEncoder
-import org.deeplearning4j.scalphagozero.ml.dl4j.Dl4jPolicyValueModel
+import org.deeplearning4j.scalphagozero.integration.IntegrationFixtures
 import org.scalatest.funspec.AnyFunSpec
 
 class MonteCarloPlayerTest extends AnyFunSpec {
@@ -39,7 +37,7 @@ class MonteCarloPlayerTest extends AnyFunSpec {
 
   describe("A monte carlo playout from the root using actual model and encoder") {
 
-    val model = Dl4jPolicyValueModel.load(Path.of(PATH_PREFIX + "model_size_5_layers_2_test.model"))
+    val model = IntegrationFixtures.loadTestModel()
     val encoder = new ZeroEncoder(5)
     val nodeCreator = new ZeroTreeNodeCreator(model, encoder)
     val mcPlayer = MonteCarloPlayer(nodeCreator, new Random(1))

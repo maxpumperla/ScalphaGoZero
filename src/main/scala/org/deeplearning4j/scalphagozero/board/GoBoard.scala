@@ -26,7 +26,8 @@ case class GoBoard(size: Int, grid: Grid = Grid(), blackCaptures: Int = 0, white
   }
 
   private def makeValidStonePlacement(player: Player, point: Point): GoBoard = {
-    var (newGrid, stringsToRemove) = determineStringsToRemove(player, point)
+    val (initialGrid, stringsToRemove) = determineStringsToRemove(player, point)
+    var newGrid = initialGrid
 
     var newBlackCaptures = blackCaptures
     var newWhiteCaptures = whiteCaptures
@@ -78,7 +79,7 @@ case class GoBoard(size: Int, grid: Grid = Grid(), blackCaptures: Int = 0, white
 
     // 2. Merge any strings of the same color adjacent to the placed stone
     adjacentSameColor += GoString(player, Set(point), liberties)
-    val newString: GoString = adjacentSameColor.reduce(_ mergedWith _)
+    val newString: GoString = adjacentSameColor.reduce(_.mergedWith(_))
     var newGrid = grid.updateStringWhenAddingStone(point, newString)
 
     // 3. Reduce liberties of any adjacent strings of the opposite color.
