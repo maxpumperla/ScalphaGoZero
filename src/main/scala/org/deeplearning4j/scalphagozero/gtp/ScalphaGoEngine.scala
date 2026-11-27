@@ -17,7 +17,8 @@ object ScalphaGoEngine {
   val DEBUG = false
   val NAME = "ScalphaGoZero"
   val VERSION = "1.2.0"
-  val DEFAULT_SIZE = 5
+  /** Match Sabaki's common small-board default; GTP `boardsize` still overrides. */
+  val DEFAULT_SIZE = 9
 
   val ROUNDS_PER_MOVE = 100
   /** Default residual-block count when GTP does not pass `--layers` (5×5 checkpoints use 2). */
@@ -102,11 +103,19 @@ case class ScalphaGoEngine(
         game.nextPlayer == WhitePlayer && player == Player.BLACK) {
       false
     } else {
-      val nextMove = toBoardMove(move)
-      if (!game.isValidMove(nextMove)) false
-      else {
-        game = game.applyMove(nextMove)
-        true
+      try {
+        val nextMove = toBoardMove(move)
+        if (!game.isValidMove(nextMove)) false
+        else {
+          game = game.applyMove(nextMove)
+          true
+        }
+      } catch {
+        case e: Exception =>
+          System.err.println(
+            s"[ScalphaGoEngine] addMove rejected ($move, $player) on ${boardSize}x$boardSize: ${e.getMessage}"
+          )
+          false
       }
     }
   }
