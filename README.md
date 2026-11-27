@@ -64,9 +64,14 @@ For Sabaki, point the engine at the wrapper script for your OS (not a raw `java 
    - **Initial directory / working directory:** the project root  
      (e.g. `/Users/<user>/projects/ScalphaGoZero`) so relative `models/` paths resolve.
    - **Arguments (optional):** `--layers 3` for 9×9, `--rounds 50` for faster moves.
-3. Ensure `java` is on your PATH (Temurin / OpenJDK 21 recommended).
+3. Prefer **Temurin / OpenJDK 21**. `gtpClient.sh` auto-picks
+   `/Library/Java/JavaVirtualMachines/temurin-21.jdk/...` when present.
+   JDK 25+ has been seen to **SIGSEGV mid-`genmove`** (Sabaki: “failed to generate a move”).
 4. Prefer **one** engine vs human on 9×9 first (two engine instances each load a Dual-ResNet).
-5. To use overnight-trained weights:  
+5. GTP loads `models/model_size_9_layers_3_trained.storch` when that file exists (overnight output);
+   otherwise `models/model_size_9_layers_3.storch`. Check Sabaki’s console for
+   `[ScalphaGoEngine] loading …` so you know which weights are live.
+   Optional explicit copy still works:
    `cp models/model_size_9_layers_3_trained.storch models/model_size_9_layers_3.storch`
 
 #### Windows
@@ -170,7 +175,11 @@ java -Xmx16G -Dorg.bytedeco.javacpp.nopointergc=true \
 
 #### Morning: use the trained weights in Sabaki/GTP
 
-GTP loads `model_size_<size>_layers_<n>.storch`. Copy the trained file over (backup first):
+GTP prefers `model_size_<size>_layers_<n>_trained.storch` when present (overnight output),
+so Sabaki should pick up new weights after a restart with no copy step. Confirm in the console:
+`[ScalphaGoEngine] loading models/model_size_9_layers_3_trained.storch`.
+
+To pin the shipped name instead:
 
 ```bash
 cp models/model_size_9_layers_3.storch models/model_size_9_layers_3.storch.bak

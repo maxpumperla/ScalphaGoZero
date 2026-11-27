@@ -123,6 +123,8 @@ case class ScalphaGoEngine(
   /**
     * GTP genmove. Never disguises a rejected play as a clean resignation (#41):
     * on apply failure, log and fall back to Pass for the side to play; RESIGN only if Pass also fails.
+    * Soft-fails on agent exceptions so Sabaki gets a Pass instead of a dead engine (native SIGSEGV
+    * still kills the JVM — use Temurin 21 via [[gtpClient.sh]]).
     */
   def nextMove(player: Player): org.lisoft.gonector.Move = {
     ensureModelLoaded()
@@ -133,11 +135,20 @@ case class ScalphaGoEngine(
       )
       return org.lisoft.gonector.Move.RESIGN
     }
-    val selectedMove =
-      if (player == Player.BLACK) blackZeroAgent.selectMove(game)
-      else if (player == Player.WHITE) whiteZeroAgent.selectMove(game)
-      else throw new IllegalArgumentException("unexpected player: " + player)
     import org.deeplearning4j.scalphagozero.board
+    val selectedMove =
+      try {
+        if (player == Player.BLACK) blackZeroAgent.selectMove(game)
+        else if (player == Player.WHITE) whiteZeroAgent.selectMove(game)
+        else throw new IllegalArgumentException("unexpected player: " + player)
+      } catch {
+        case e: Throwable =>
+          System.err.println(
+            s"[ScalphaGoEngine] selectMove failed for $player: ${e.getClass.getSimpleName}: ${e.getMessage}"
+          )
+          e.printStackTrace(System.err)
+          board.Move.Pass
+      }
     val chosen = selectedMove match {
       case board.Move.Pass    => org.lisoft.gonector.Move.PASS
       case board.Move.Resign  => org.lisoft.gonector.Move.RESIGN
@@ -176,10 +187,15 @@ case class ScalphaGoEngine(
 
   private def getModel(numLayers: Int): PolicyValueModel = {
     val ext = if (backend == MlBackend.Storch) "storch" else "model"
-    // Prefer an existing checkpoint for this board size. 9×9 ships as layers_3; 5×5 as layers_2.
-    val candidates =
-      (numLayers +: Seq(3, 2, 5, 4).filter(_ != numLayers)).distinct
-        .map(n => Path.of(s"models/model_size_${boardSize}_layers_$n.$ext"))
+    // Prefer overnight-trained weights when present, then the shipped checkpoint.
+    // 9×9 ships as layers_3; 5×5 as layers_2.
+    val layerOrder = (numLayers +: Seq(3, 2, 5, 4).filter(_ != numLayers)).distinct
+    val candidates = layerOrder.flatMap { n =>
+      Seq(
+        Path.of(s"models/model_size_${boardSize}_layers_${n}_trained.$ext"),
+        Path.of(s"models/model_size_${boardSize}_layers_$n.$ext")
+      )
+    }
     val path = candidates.find(p => p.toFile.exists()).getOrElse {
       throw new IllegalArgumentException(
         s"No checkpoint found for board $boardSize. Tried: " +
