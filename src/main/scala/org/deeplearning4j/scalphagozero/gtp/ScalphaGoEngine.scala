@@ -19,8 +19,9 @@ object ScalphaGoEngine {
   val VERSION = "1.2.0"
   val DEFAULT_SIZE = 5
 
-  private val ROUNDS_PER_MOVE = 100
-  private val DEFAULT_NUM_LAYERS = 2
+  val ROUNDS_PER_MOVE = 100
+  /** Default residual-block count when GTP does not pass `--layers` (5×5 checkpoints use 2). */
+  val DEFAULT_NUM_LAYERS = 2
 }
 
 /**
@@ -61,7 +62,7 @@ case class ScalphaGoEngine(
 
   def setKomi(theKomi: Float): Unit = {
     komi = theKomi
-    println("komi = " + komi)
+    System.err.println("komi = " + komi)
   }
 
   def resizeBoard(size: Int): Boolean =
@@ -166,7 +167,17 @@ case class ScalphaGoEngine(
 
   private def getModel(numLayers: Int): PolicyValueModel = {
     val ext = if (backend == MlBackend.Storch) "storch" else "model"
-    val fileName = s"models/model_size_${boardSize}_layers_$numLayers.$ext"
-    PolicyValueModels.load(backend, Path.of(fileName))
+    // Prefer an existing checkpoint for this board size. 9×9 ships as layers_3; 5×5 as layers_2.
+    val candidates =
+      (numLayers +: Seq(3, 2, 5, 4).filter(_ != numLayers)).distinct
+        .map(n => Path.of(s"models/model_size_${boardSize}_layers_$n.$ext"))
+    val path = candidates.find(p => p.toFile.exists()).getOrElse {
+      throw new IllegalArgumentException(
+        s"No checkpoint found for board $boardSize. Tried: " +
+          candidates.map(_.toString).mkString(", ")
+      )
+    }
+    System.err.println(s"[ScalphaGoEngine] loading $path")
+    PolicyValueModels.load(backend, path)
   }
 }

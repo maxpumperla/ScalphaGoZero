@@ -32,13 +32,15 @@ object ScalphaGoZero {
   def main(args: Array[String]): Unit = {
     configureJavaCpp()
     val argv = Option(args).getOrElse(Array.empty[String])
-    println("args = " + argv.mkString(", "))
+    // Never print to stdout in gtp mode — Sabaki parses stdout as GTP and warning-icons any junk.
+    if (argv.headOption.contains("gtp")) System.err.println("args = " + argv.mkString(", "))
+    else println("args = " + argv.mkString(", "))
     if (argv.isEmpty) {
       new Demo().run()
     } else
       argv(0) match {
         case "gtp" =>
-          new GtpClient().run()
+          GtpClient.run(argv.drop(1))
         case "benchmark" =>
           val config = BenchmarkRunner.parseArgs(argv.drop(1))
           val _ = new BenchmarkRunner(config).run()

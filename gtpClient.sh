@@ -9,6 +9,8 @@ if [[ ! -f "$JAR" ]]; then
   echo "Missing $JAR — run: sbt assembly" >&2
   exit 1
 fi
+# Optional Sabaki "arguments": e.g. --layers 3 --rounds 50
+# stdout is GTP only; diagnostics go to stderr / output.log via the engine.
 exec java \
   -Xms512M -Xmx4G \
   -Dorg.bytedeco.javacpp.nopointergc=true \

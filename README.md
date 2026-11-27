@@ -60,10 +60,14 @@ For Sabaki, point the engine at the wrapper script for your OS (not a raw `java 
    ```
 2. In Sabaki, open **Engines → Manage Engines** and add an engine:
    - **Path:** absolute path to `gtpClient.sh`  
-     (e.g. `/Users/you/projects/ScalphaGoZero/gtpClient.sh`)
+     (e.g. `/Users/<user>/projects/ScalphaGoZero/gtpClient.sh`)
    - **Initial directory / working directory:** the project root  
-     (e.g. `/Users/you/projects/ScalphaGoZero`) so relative `models/` paths resolve.
-3. Ensure `java` is on your PATH (Temurin / OpenJDK 17+ is fine).
+     (e.g. `/Users/<user>/projects/ScalphaGoZero`) so relative `models/` paths resolve.
+   - **Arguments (optional):** `--layers 3` for 9×9, `--rounds 50` for faster moves.
+3. Ensure `java` is on your PATH (Temurin / OpenJDK 21 recommended).
+4. Prefer **one** engine vs human on 9×9 first (two engine instances each load a Dual-ResNet).
+5. To use overnight-trained weights:  
+   `cp models/model_size_9_layers_3_trained.storch models/model_size_9_layers_3.storch`
 
 #### Windows
 

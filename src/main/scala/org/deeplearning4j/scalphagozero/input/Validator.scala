@@ -63,7 +63,7 @@ case class Validator() {
 
 object Validator {
   def letterToInt(c: String): Int =
-    "ABCDEFGHIJKLMNOPQRSTUVWXYZ".indexOf(c.substring(0).toUpperCase()) + 1
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZ".indexOf(c.toUpperCase()) + 1
 
   private val INT_REGEX = """(\d+)""".r
 }
