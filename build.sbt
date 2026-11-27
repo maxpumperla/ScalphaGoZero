@@ -11,11 +11,14 @@ Compile / run / connectInput := true
 scalaVersion := "3.6.4"
 
 // Keep JavaCPP pom.properties so Loader can resolve org.bytedeco:* versions in the fat jar.
-// Discarding all of META-INF causes "Version of org.bytedeco:openblas/pytorch could not be found."
+// Keep Log4j2 plugin cache so log4j-core initializes (otherwise StatusLogger ERROR on startup).
 ThisBuild / assemblyMergeStrategy := {
   case PathList("META-INF", "MANIFEST.MF") => MergeStrategy.discard
   case PathList("META-INF", "maven", xs @ _*) if xs.lastOption.contains("pom.properties") =>
     MergeStrategy.first
+  case PathList("META-INF", "services", _*) => MergeStrategy.filterDistinctLines
+  case PathList("META-INF", "org", "apache", "logging", "log4j", "core", "config", "plugins", "Log4j2Plugins.dat") =>
+    MergeStrategy.concat
   case PathList("META-INF", xs @ _*) => MergeStrategy.discard
   case "reference.conf"              => MergeStrategy.concat
   case x if x.endsWith(".proto")     => MergeStrategy.rename
@@ -72,6 +75,7 @@ Compile / run / fork := true
 Compile / run / javaOptions ++= Seq(
   "-Xms2G",
   "-Xmx8G",
+  "-Dorg.bytedeco.javacpp.nopointergc=true",
   "-Dorg.bytedeco.javacpp.maxbytes=4G",
   "-Dorg.bytedeco.javacpp.maxphysicalbytes=12G"
 ) ++ jvmOpenFlags

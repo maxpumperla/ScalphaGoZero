@@ -39,22 +39,18 @@ Build a fat jar that speaks [GTP](https://www.lysator.liu.se/~gunnar/gtp/) for G
 sbt assembly
 ```
 
-You can run the engine directly from the project root:
+Prefer the platform wrappers (`gtpClient.sh` / `gtpClient.bat`): they pass JVM flags required for LibTorch/JavaCPP. A bare `java -jar … gtp` without those flags often dies with `SIGSEGV` in `libjnitorch` during Dual-ResNet construction.
+
+GTP mode reads commands from stdin (Sabaki does this for you). A quick smoke test from the project root:
 
 ```bash
-java -jar target/scala-3.6.4/ScalphaGoZero-assembly-1.2.0.jar gtp
+chmod +x gtpClient.sh   # once, on macOS/Linux
+printf 'protocol_version\nname\nboardsize 5\nclear_board\ngenmove b\nquit\n' | ./gtpClient.sh
 ```
 
-GTP mode reads commands from stdin (Sabaki does this for you). A quick smoke test:
+You should see GTP replies such as `= 2`, `= ScalphaGoZero`, and a move like `= a3`.
 
-```bash
-printf 'protocol_version\nname\nboardsize 5\nclear_board\ngenmove b\nquit\n' \
-  | java -jar target/scala-3.6.4/ScalphaGoZero-assembly-1.2.0.jar gtp
-```
-
-You should see GTP replies such as `= 2`, `= ScalphaGoZero`, and a move like `= a3`. A Log4j “could not find a logging implementation” line on startup is harmless (SimpleLogger fallback); LibTorch still loads from the jar.
-
-For Sabaki, point the engine at the wrapper script for your OS instead of invoking `java` by hand. The wrappers live in the repo root and launch that fat jar in GTP mode.
+For Sabaki, point the engine at the wrapper script for your OS (not a raw `java -jar` command). The wrappers live in the repo root and launch the fat jar in GTP mode.
 
 #### macOS
 

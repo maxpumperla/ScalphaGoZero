@@ -5,6 +5,8 @@ import torch.nn
 import torch.nn.functional as F
 import torch.nn.modules.Module
 
+import scala.collection.mutable.ArrayBuffer
+
 /**
   * AlphaGo Zero dual residual network (policy + value heads).
   * Channel width matches the historical DL4J builder (256).
@@ -22,8 +24,18 @@ final class DualResNetNet(
   private val stemConv = register(nn.Conv2d(planes, channels, kernel_size = 3, stride = 1, padding = 1, bias = false))
   private val stemBn = register(nn.BatchNorm2d(channels))
 
-  private val residualBlocks: IndexedSeq[ResidualBlock] =
-    IndexedSeq.tabulate(blocks)(i => register(new ResidualBlock(channels), s"res_$i"))
+  // Eager construction keeps strong refs across register_module JNI calls.
+  private val residualBlocks: IndexedSeq[ResidualBlock] = {
+    val buf = ArrayBuffer.empty[ResidualBlock]
+    var i = 0
+    while (i < blocks) {
+      val block = new ResidualBlock(channels)
+      val _ = register(block, s"res_$i")
+      buf += block
+      i += 1
+    }
+    buf.toIndexedSeq
+  }
 
   // Policy head: 256 → 2 planes → dense (S*S+1)
   private val policyConv = register(nn.Conv2d(channels, 2, kernel_size = 3, stride = 1, padding = 1, bias = false))
@@ -56,10 +68,16 @@ final class DualResNetNet(
 }
 
 final class ResidualBlock(channels: Int)(using Default[Float32]) extends Module {
-  private val conv1 = register(nn.Conv2d(channels, channels, kernel_size = 3, stride = 1, padding = 1, bias = false))
-  private val bn1 = register(nn.BatchNorm2d(channels))
-  private val conv2 = register(nn.Conv2d(channels, channels, kernel_size = 3, stride = 1, padding = 1, bias = false))
-  private val bn2 = register(nn.BatchNorm2d(channels))
+  // Construct children fully before register_module so Scala keeps strong refs across the JNI call.
+  private val c1 = nn.Conv2d(channels, channels, kernel_size = 3, stride = 1, padding = 1, bias = false)
+  private val b1 = nn.BatchNorm2d(channels)
+  private val c2 = nn.Conv2d(channels, channels, kernel_size = 3, stride = 1, padding = 1, bias = false)
+  private val b2 = nn.BatchNorm2d(channels)
+
+  private val conv1 = register(c1)
+  private val bn1 = register(b1)
+  private val conv2 = register(c2)
+  private val bn2 = register(b2)
 
   def apply(x: Tensor[Float32]): Tensor[Float32] = {
     val y = bn2(conv2(F.relu(bn1(conv1(x)))))

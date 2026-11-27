@@ -48,7 +48,10 @@ case class ScalphaGoEngine(
   private var blackZeroAgent: ZeroAgent = uninitialized
   private var whiteZeroAgent: ZeroAgent = uninitialized
   private var modelLoadedForSize: Int = -1
-  val _ = resizeBoard(boardSize)
+
+  // Defer Dual-ResNet load until boardsize/genmove — avoids loading a default 5×5 net
+  // only to throw it away when Sabaki sends a different boardsize.
+  game = GameState.newGame(boardSize)
 
   def getName: String = NAME
 
@@ -80,11 +83,19 @@ case class ScalphaGoEngine(
       true
     }
 
+  /** Load checkpoint + agents on first play command if GTP skipped boardsize. */
+  private def ensureModelLoaded(): Unit =
+    if (modelLoadedForSize != boardSize) {
+      val ok = resizeBoard(boardSize)
+      require(ok, s"Failed to initialize board size $boardSize")
+    }
+
   def newGame(): Unit =
     game = GameState.newGame(boardSize)
 
   def addMove(move: org.lisoft.gonector.Move, player: Player): Boolean = {
     import org.deeplearning4j.scalphagozero.board
+    ensureModelLoaded()
 
     if (game.nextPlayer == BlackPlayer && player == Player.WHITE ||
         game.nextPlayer == WhitePlayer && player == Player.BLACK) {
@@ -104,6 +115,7 @@ case class ScalphaGoEngine(
     * on apply failure, log and fall back to Pass for the side to play; RESIGN only if Pass also fails.
     */
   def nextMove(player: Player): org.lisoft.gonector.Move = {
+    ensureModelLoaded()
     assert(game != null, "Game object is not yet initialized.")
     if (game.isOver) {
       System.err.println(
