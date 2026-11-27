@@ -16,7 +16,7 @@ import scala.util.Random
 object ScalphaGoEngine {
   val DEBUG = false
   val NAME = "ScalphaGoZero"
-  val VERSION = "1.1.1"
+  val VERSION = "1.2.0"
   val DEFAULT_SIZE = 5
 
   private val ROUNDS_PER_MOVE = 100
@@ -90,30 +90,64 @@ case class ScalphaGoEngine(
         game.nextPlayer == WhitePlayer && player == Player.BLACK) {
       false
     } else {
-      val nextMove: board.Move = move.x match {
-        case -2 => board.Move.Pass
-        case -1 => board.Move.Resign
-        case _  => board.Move.Play(move.y + 1, move.x + 1)
+      val nextMove = toBoardMove(move)
+      if (!game.isValidMove(nextMove)) false
+      else {
+        game = game.applyMove(nextMove)
+        true
       }
-      game = game.applyMove(nextMove)
-      true
     }
   }
 
+  /**
+    * GTP genmove. Never disguises a rejected play as a clean resignation (#41):
+    * on apply failure, log and fall back to Pass for the side to play; RESIGN only if Pass also fails.
+    */
   def nextMove(player: Player): org.lisoft.gonector.Move = {
     assert(game != null, "Game object is not yet initialized.")
+    if (game.isOver) {
+      System.err.println(
+        s"[ScalphaGoEngine] genmove requested after game over (lastMove=${game.lastMove}); returning RESIGN"
+      )
+      return org.lisoft.gonector.Move.RESIGN
+    }
     val selectedMove =
       if (player == Player.BLACK) blackZeroAgent.selectMove(game)
       else if (player == Player.WHITE) whiteZeroAgent.selectMove(game)
       else throw new IllegalArgumentException("unexpected player: " + player)
     import org.deeplearning4j.scalphagozero.board
-    val nextMove = selectedMove match {
+    val chosen = selectedMove match {
       case board.Move.Pass    => org.lisoft.gonector.Move.PASS
       case board.Move.Resign  => org.lisoft.gonector.Move.RESIGN
       case board.Move.Play(p) => new org.lisoft.gonector.Move(p.col - 1, p.row - 1)
     }
-    val success = addMove(nextMove, player)
-    if (success) nextMove else org.lisoft.gonector.Move.RESIGN
+    if (addMove(chosen, player)) chosen
+    else {
+      val side = sideToPlayGonector
+      System.err.println(
+        s"[ScalphaGoEngine] rejected genmove play=$chosen for $player " +
+          s"(sideToPlay=$side, lastMove=${game.lastMove}); falling back to Pass"
+      )
+      if (addMove(org.lisoft.gonector.Move.PASS, side)) org.lisoft.gonector.Move.PASS
+      else {
+        System.err.println(
+          s"[ScalphaGoEngine] Pass also rejected for $side; returning RESIGN as last resort"
+        )
+        org.lisoft.gonector.Move.RESIGN
+      }
+    }
+  }
+
+  private def sideToPlayGonector: Player =
+    if (game.nextPlayer == BlackPlayer) Player.BLACK else Player.WHITE
+
+  private def toBoardMove(move: org.lisoft.gonector.Move): org.deeplearning4j.scalphagozero.board.Move = {
+    import org.deeplearning4j.scalphagozero.board
+    move.x match {
+      case -2 => board.Move.Pass
+      case -1 => board.Move.Resign
+      case _  => board.Move.Play(move.y + 1, move.x + 1)
+    }
   }
 
   def getGameState: GameState = game

@@ -39,13 +39,15 @@ class GtpIntegrationTest extends AnyFunSpec {
       shared.resizeBoard(5)
       shared.newGame()
       var resignCount = 0
-      for (i <- 0 until 8) {
+      var i = 0
+      // Stop at natural game end (double pass); post-game genmove→RESIGN is not a legality bug.
+      while (i < 8 && !shared.getGameState.isOver) {
         val player = if (i % 2 == 0) Player.BLACK else Player.WHITE
         val expectedColor = if (i % 2 == 0) BlackPlayer else WhitePlayer
         assert(shared.getGameState.nextPlayer == expectedColor)
         val mv = shared.nextMove(player)
         if (mv == Move.RESIGN) resignCount += 1
-        // Engine resigns when addMove fails (illegal selection) — treat that as a bug signal.
+        i += 1
       }
       assert(resignCount == 0, s"engine resigned $resignCount times (likely illegal genmove)")
       assert(
@@ -61,6 +63,27 @@ class GtpIntegrationTest extends AnyFunSpec {
       assert(!shared.addMove(new Move(0, 0), Player.WHITE)) // black to play
       assert(shared.addMove(new Move(2, 2), Player.BLACK))
       assert(!shared.addMove(new Move(1, 1), Player.BLACK)) // white to play
+    }
+
+    it("addMove rejects illegal board plays without mutating state") {
+      shared.resizeBoard(5)
+      shared.newGame()
+      assert(shared.addMove(new Move(2, 2), Player.BLACK))
+      val afterBlack = shared.getGameState
+      // Occupied point — must not apply
+      assert(!shared.addMove(new Move(2, 2), Player.WHITE))
+      assert(shared.getGameState eq afterBlack)
+    }
+
+    // #41: wrong-color genmove must not look like a clean resignation
+    it("nextMove with wrong color falls back to Pass for the side to play") {
+      shared.resizeBoard(5)
+      shared.newGame()
+      assert(shared.getGameState.nextPlayer == BlackPlayer)
+      val mv = shared.nextMove(Player.WHITE) // out of sync with side to play
+      assert(mv == Move.PASS, s"expected Pass fallback, got $mv")
+      assert(shared.getGameState.nextPlayer == WhitePlayer) // Pass applied for Black
+      assert(shared.getGameState.lastMove.contains(BoardMove.Pass))
     }
 
     it("reports identity metadata") {

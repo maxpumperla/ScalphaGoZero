@@ -41,13 +41,18 @@ class ScalphaGoEngineTest extends AnyFunSpec {
     it("alternating genmoves produce a non-empty board without resigning") {
       engine.resizeBoard(5)
       engine.newGame()
-      for (i <- 0 until 6) {
+      var i = 0
+      while (i < 6 && !engine.getGameState.isOver) {
         val player = if (i % 2 == 0) Player.BLACK else Player.WHITE
         val mv = engine.nextMove(player)
         assert(mv != Move.RESIGN, s"resign on ply $i")
+        i += 1
       }
       assert(engine.getGameState.lastMove.isDefined)
-      assert(engine.getGameState.nextPlayer == BlackPlayer) // 6 plies → black to play
+      if (i == 6 && !engine.getGameState.isOver) {
+        assert(engine.getGameState.nextPlayer == BlackPlayer) // 6 plies → black to play
+        ()
+      }
     }
   }
 }

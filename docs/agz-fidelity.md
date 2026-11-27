@@ -1,11 +1,11 @@
 # AlphaGo Zero fidelity matrix
 
 **Date:** 2026-11-26  
-**Version:** 1.1.1  
+**Version:** 1.2.0  
 **Stack:** Storch Dual ResNet + `ZeroAgent` MCTS  
 **Reference:** Silver et al., *Mastering the game of Go without human knowledge* (Nature 2017) and common AlphaZero clarifications.
 
-| Component | Paper / AGZ | ScalphaGoZero 1.1.1 | Status |
+| Component | Paper / AGZ | ScalphaGoZero 1.2.0 | Status |
 |-----------|-------------|---------------------|--------|
 | Leaf evaluation | Network value head (no MC rollouts) | Network value by default; MC only if `useMcPlayout=true` | **Pass** |
 | Value range | tanh ∈ [-1, 1], MSE vs game outcome | `tanh` head + MSE vs ±1 episode rewards | **Pass** |
@@ -33,4 +33,4 @@
 
 ## Rebench note
 
-Version **1.1.1** comparison vs Phase 0 is in [`performance/COMPARISON.md`](../performance/COMPARISON.md) (smoke + configs A/B in `benchmark-results.csv`).
+Version **1.2.0** comparison vs Phase 0 is in [`performance/COMPARISON.md`](../performance/COMPARISON.md) (smoke + configs A/B in `benchmark-results.csv`).
