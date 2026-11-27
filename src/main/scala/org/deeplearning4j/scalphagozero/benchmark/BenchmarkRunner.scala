@@ -87,7 +87,7 @@ class BenchmarkRunner(config: BenchmarkConfig) {
       challengerWins = strength.challengerWins,
       opponentWins = strength.opponentWins,
       strengthWinRate = strength.winRate,
-      notes = s"phase7-agz-fidelity;backend=$backend;quiet-selfplay"
+      notes = s"phase8-eye-early-exit;backend=$backend;quiet-selfplay"
     )
 
     BenchmarkResult.appendCsv(result)

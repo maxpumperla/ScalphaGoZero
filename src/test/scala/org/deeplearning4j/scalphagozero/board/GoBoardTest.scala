@@ -85,6 +85,21 @@ class GoBoardTest extends AnyFunSpec {
     }
   }
 
+  /** #39: ortho-insufficient positions must return false (early-exit) without being eyes. */
+  describe("doesMoveFillEye early-exit when orthogonal neighbors are insufficient") {
+    it("empty board: corner, edge, and center are not eyes") {
+      val empty = GoBoard(5)
+      assert(!empty.doesMoveFillEye(BlackPlayer, Point(1, 1))) // corner
+      assert(!empty.doesMoveFillEye(BlackPlayer, Point(1, 3))) // edge
+      assert(!empty.doesMoveFillEye(BlackPlayer, Point(3, 3))) // center
+    }
+    it("true eyes on the fixture board still detect as filling") {
+      val board = createBoardWithEyes()
+      assert(board.doesMoveFillEye(WhitePlayer, Point(5, 1)))
+      assert(board.doesMoveFillEye(WhitePlayer, Point(3, 3)))
+    }
+  }
+
   /**
     * Sometimes it's hard to tell if its one of the 2 remaining eyes
     */

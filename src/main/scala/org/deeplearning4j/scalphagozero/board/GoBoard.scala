@@ -96,17 +96,29 @@ case class GoBoard(size: Int, grid: Grid = Grid(), blackCaptures: Int = 0, white
 
   /**
     * A player should never fill her own eye, but determining a true eye is not that easy.
+    * Orthogonal neighbors are counted first; if they cannot meet the corner/edge/center
+    * thresholds even with all possible diagonals, skip diagonal / ancillary-diagonal work (#39).
     * @return true if the specified play fills that player's eye
     */
   def doesMoveFillEye(player: Player, point: Point): Boolean = {
     val neighbors = findNumNeighbors(player, point, neighborMap)
+
+    // Max diagonals: corner 1, edge 2, center 4. Early-out when ortho count cannot succeed.
+    if (boundsChecker.isCorner(point)) {
+      if (neighbors < 2) return false
+    } else if (boundsChecker.isEdge(point)) {
+      if (neighbors < 3) return false
+    } else if (neighbors != 4) {
+      return false
+    }
+
     val diagNeighbors = findNumNeighbors(player, point, diagonalMap)
     val allNbrs = neighbors + diagNeighbors
 
     point match {
       case cornerPt if boundsChecker.isCorner(cornerPt) => allNbrs == 3
-      case edgePt if boundsChecker.isEdge(edgePt) => allNbrs == 5
-      case _ => neighbors == 4 && diagNeighbors >= 3
+      case edgePt if boundsChecker.isEdge(edgePt)       => allNbrs == 5
+      case _                                            => neighbors == 4 && diagNeighbors >= 3
     }
   }
 
