@@ -31,6 +31,9 @@ class ZeroExperienceCollector extends ExperienceCollector {
 
   override def beginEpisode(): Unit = clearEpisodeBuffers()
 
+  /** Drop in-flight decisions without committing rewards (e.g. trivial opening Pass–Pass). */
+  def abandonEpisode(): Unit = clearEpisodeBuffers()
+
   override def recordDecision(state: Array[Float], visitCounts: Array[Float]): Unit = {
     currentEpisodeStates += state
     currentEpisodeVisitCounts += visitCounts

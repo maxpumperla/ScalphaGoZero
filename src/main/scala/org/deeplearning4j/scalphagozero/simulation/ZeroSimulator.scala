@@ -25,7 +25,7 @@ object ZeroSimulator {
     val game = GameState.newGame(boardSize)
     val agents: Map[Player, Agent] = Map(BlackPlayer -> blackAgent, WhitePlayer -> whiteAgent)
 
-    val gameResult = doSimulation(game, agents, komi, verbose)
+    val (gameResult, _) = doSimulation(game, agents, komi, verbose)
     if (verbose) println(gameResult.toDebugString)
     gameResult
   }
@@ -33,16 +33,22 @@ object ZeroSimulator {
   /**
     * Two agents play against each other and the collectors accumulate the knowledge gained
     * so that it can later be used for training.
+    *
+    * Uses [[GameResult.recommendedKomi]] when `komi` is left at the sentinel default so 5×5/9×9
+    * self-play is not dominated by 19×19-sized komi. Opening Pass–Pass games are discarded
+    * (no reward commit) so they cannot poison the policy.
     */
   def simulateLearningGame(
       blackAgent: ZeroAgent,
       whiteAgent: ZeroAgent,
-      komi: Float = DEFAULT_KOMI,
+      komi: Float = Float.NaN,
       verbose: Boolean = true
   ): Unit = {
 
     val encoder = blackAgent.encoder
     val boardSize = encoder.boardSize
+    val effectiveKomi =
+      if (komi.isNaN) GameResult.recommendedKomi(boardSize) else komi
 
     val blackCollector = blackAgent.collector
     val whiteCollector = whiteAgent.collector
@@ -56,7 +62,14 @@ object ZeroSimulator {
     blackCollector.beginEpisode()
     whiteCollector.beginEpisode()
 
-    val gameResult = doSimulation(game, agents, komi, verbose)
+    val (gameResult, finalState) = doSimulation(game, agents, effectiveKomi, verbose)
+
+    if (isOpeningDoublePass(finalState)) {
+      if (verbose) println(">>> Discarding opening Pass–Pass (no training signal).")
+      blackCollector.abandonEpisode()
+      whiteCollector.abandonEpisode()
+      return
+    }
 
     gameResult.winner match {
       case BlackPlayer =>
@@ -68,13 +81,29 @@ object ZeroSimulator {
     }
   }
 
+  /**
+    * True when the game was empty-board Black Pass, White Pass (the self-play collapse pattern).
+    * Longer games that merely *end* with two passes are not treated as trivial.
+    */
+  def isOpeningDoublePass(finalState: GameState): Boolean = {
+    if (!finalState.isOver) return false
+    val last = finalState.lastMove
+    val prev = finalState.previousState
+    val secondLast = prev.flatMap(_.lastMove)
+    val beforeThat = prev.flatMap(_.previousState)
+    last.contains(Move.Pass) &&
+    secondLast.contains(Move.Pass) &&
+    beforeThat.exists(_.lastMove.isEmpty) &&
+    beforeThat.exists(_.previousState.isEmpty)
+  }
+
   /** The 2 agents play a game against either other */
   private def doSimulation(
       initialState: GameState,
       agents: Map[Player, Agent],
       komi: Float,
       verbose: Boolean
-  ): GameResult = {
+  ): (GameResult, GameState) = {
     if (verbose) println(">>> Starting a new game.")
     var game = initialState
     var invalidStreak = 0
@@ -102,6 +131,6 @@ object ZeroSimulator {
       println(">>> Simulation finished.")
       println()
     }
-    game.gameResult(komi).get
+    (game.gameResult(komi).get, game)
   }
 }

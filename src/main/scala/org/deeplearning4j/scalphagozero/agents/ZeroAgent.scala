@@ -22,6 +22,7 @@ import ZeroAgent.{ DEBUG, getMemMB }
   * @param dirichletAlpha    symmetric Dirichlet concentration
   * @param temperatureMoves  plies using visit^(1/τ) sampling; then argmax
   * @param temperature       τ for early-move sampling (typically 1.0)
+  * @param minPlyBeforePass  Pass forbidden in selection until this ply (self-play collapse guard)
   */
 class ZeroAgent(
     val model: PolicyValueModel,
@@ -33,7 +34,8 @@ class ZeroAgent(
     val dirichletEpsilon: Double = 0.0,
     val dirichletAlpha: Double = 0.03,
     val temperatureMoves: Int = 0,
-    val temperature: Double = 1.0
+    val temperature: Double = 1.0,
+    val minPlyBeforePass: Int = 0
 ) extends Agent {
 
   var collector: ZeroExperienceCollector = new ZeroExperienceCollector()
@@ -82,7 +84,7 @@ class ZeroAgent(
 
     recordVisitCounts(root)
 
-    val validMoves = root.moves.filter(gameState.isValidMove)
+    val validMoves = selectableMoves(gameState, root.moves.filter(gameState.isValidMove))
     val ply = ZeroAgent.plyCount(gameState)
     val selected = selectValidNextMove(validMoves, root, ply)
     if (DEBUG) {
@@ -94,6 +96,22 @@ class ZeroAgent(
     }
 
     selected
+  }
+
+  /**
+    * Drop Pass until [[minPlyBeforePass]] so opening Pass–Pass cannot dominate self-play.
+    * If every stone play is gone, Pass is still allowed so games can end.
+    */
+  private[agents] def selectableMoves(gameState: GameState, moves: Seq[Move]): Seq[Move] = {
+    val ply = ZeroAgent.plyCount(gameState)
+    val passOk = ply >= minPlyBeforePass
+    val filtered = moves.filter {
+      case Move.Pass   => passOk
+      case Move.Resign => false
+      case _           => true
+    }
+    if (filtered.nonEmpty) filtered
+    else moves.filter(_ == Move.Pass)
   }
 
   private def recordVisitCounts(root: ZeroTreeNode): Unit = {
@@ -124,6 +142,7 @@ class ZeroAgent(
 
   def selectBranch(node: ZeroTreeNode): Move = {
     val totalCount = node.totalVisitCount
+    val moves = selectableMoves(node.gameState, node.moves)
 
     def scoreBranch(move: Move): Double = {
       val q = node.expectedValue(move)
@@ -132,10 +151,10 @@ class ZeroAgent(
       q + this.c * p * Math.sqrt(totalCount.doubleValue()) / (n + 1)
     }
 
-    if (node.moves.isEmpty) {
+    if (moves.isEmpty) {
       Move.Pass
     } else {
-      val movesWithScore = node.moves.map(m => (m, scoreBranch(m)))
+      val movesWithScore = moves.map(m => (m, scoreBranch(m)))
       movesWithScore.maxBy { case (m, score) => (score, encoder.encodeMove(m)) }._1
     }
   }
@@ -198,7 +217,7 @@ object ZeroAgent {
     n
   }
 
-  /** Self-play exploration defaults (Dirichlet + early temperature). */
+  /** Self-play exploration defaults (Dirichlet + early temperature + Pass gate). */
   def forSelfPlay(
       model: PolicyValueModel,
       encoder: ZeroEncoder,
@@ -217,10 +236,12 @@ object ZeroAgent {
       dirichletEpsilon = 0.25,
       dirichletAlpha = 10.0 / encoder.numMoves,
       temperatureMoves = encoder.boardSize,
-      temperature = 1.0
+      temperature = 1.0,
+      // One full "lap" of plies before Pass — blocks empty opening Pass–Pass collapse.
+      minPlyBeforePass = encoder.boardSize
     )
 
-  /** Eval / GTP: no Dirichlet, argmax visits. */
+  /** Eval / GTP: no Dirichlet, argmax visits, Pass always legal. */
   def forEval(
       model: PolicyValueModel,
       encoder: ZeroEncoder,
@@ -235,6 +256,7 @@ object ZeroAgent {
       roundsPerMove = roundsPerMove,
       c = c,
       rand = rand,
-      useMcPlayout = useMcPlayout
+      useMcPlayout = useMcPlayout,
+      minPlyBeforePass = 0
     )
 }

@@ -4,7 +4,7 @@ import org.deeplearning4j.scalphagozero.agents.ZeroAgent
 import org.deeplearning4j.scalphagozero.board.{ BlackPlayer, WhitePlayer }
 import org.deeplearning4j.scalphagozero.encoders.ZeroEncoder
 import org.deeplearning4j.scalphagozero.ml.PolicyValueModel
-import org.deeplearning4j.scalphagozero.scoring.GameResult.DEFAULT_KOMI
+import org.deeplearning4j.scalphagozero.scoring.GameResult
 import org.deeplearning4j.scalphagozero.simulation.ZeroSimulator
 
 import scala.util.Random
@@ -36,7 +36,13 @@ object StrengthProxy {
       val whiteAgent = ZeroAgent.forEval(whiteModel, encoder, roundsPerMove, rand = new Random(rnd.nextLong()))
 
       val result =
-        ZeroSimulator.simulateGame(blackAgent, whiteAgent, encoder.boardSize, DEFAULT_KOMI, verbose = false)
+        ZeroSimulator.simulateGame(
+          blackAgent,
+          whiteAgent,
+          encoder.boardSize,
+          GameResult.recommendedKomi(encoder.boardSize),
+          verbose = false
+        )
 
       val challengerWon =
         (challengerAsBlack && result.winner == BlackPlayer) ||
