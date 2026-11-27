@@ -22,7 +22,8 @@ import ZeroAgent.{ DEBUG, getMemMB }
   * @param dirichletAlpha    symmetric Dirichlet concentration
   * @param temperatureMoves  plies using visit^(1/τ) sampling; then argmax
   * @param temperature       τ for early-move sampling (typically 1.0)
-  * @param minPlyBeforePass  Pass forbidden in selection until this ply (self-play collapse guard)
+  * @param passOnlyIfNoLegalPlay if true, Pass is omitted from MCTS/selection while any stone play is legal
+  * @param minPlyBeforePass  extra ply gate when [[passOnlyIfNoLegalPlay]] is false (legacy / tests)
   */
 class ZeroAgent(
     val model: PolicyValueModel,
@@ -35,6 +36,7 @@ class ZeroAgent(
     val dirichletAlpha: Double = 0.03,
     val temperatureMoves: Int = 0,
     val temperature: Double = 1.0,
+    val passOnlyIfNoLegalPlay: Boolean = true,
     val minPlyBeforePass: Int = 0
 ) extends Agent {
 
@@ -99,19 +101,27 @@ class ZeroAgent(
   }
 
   /**
-    * Drop Pass until [[minPlyBeforePass]] so opening Pass–Pass cannot dominate self-play.
-    * If every stone play is gone, Pass is still allowed so games can end.
+    * Filter resign and (by default) Pass while any stone play remains.
+    * True eyes are already illegal via [[GameState.isValidMove]], so Pass becomes available
+    * once only eye-fills / occupied points are left — games still end by mutual Pass.
     */
   private[agents] def selectableMoves(gameState: GameState, moves: Seq[Move]): Seq[Move] = {
-    val ply = ZeroAgent.plyCount(gameState)
-    val passOk = ply >= minPlyBeforePass
-    val filtered = moves.filter {
-      case Move.Pass   => passOk
-      case Move.Resign => false
-      case _           => true
+    val nonResign = moves.filter(_ != Move.Resign)
+    val plays = nonResign.collect { case p: Move.Play => p: Move }
+    val pass = nonResign.filter(_ == Move.Pass)
+    if (passOnlyIfNoLegalPlay) {
+      if (plays.nonEmpty) plays
+      else pass
+    } else {
+      val ply = ZeroAgent.plyCount(gameState)
+      val passOk = ply >= minPlyBeforePass
+      val filtered = nonResign.filter {
+        case Move.Pass => passOk
+        case _         => true
+      }
+      if (filtered.nonEmpty) filtered
+      else pass
     }
-    if (filtered.nonEmpty) filtered
-    else moves.filter(_ == Move.Pass)
   }
 
   private def recordVisitCounts(root: ZeroTreeNode): Unit = {
@@ -217,7 +227,11 @@ object ZeroAgent {
     n
   }
 
-  /** Self-play exploration defaults (Dirichlet + early temperature + Pass gate). */
+  /**
+    * Self-play: Dirichlet + temperature. Pass allowed only after half the board has been
+    * “touched” in ply count — blocks opening Pass–Pass without forcing full-board dame filling
+    * (which makes training / tests extremely slow).
+    */
   def forSelfPlay(
       model: PolicyValueModel,
       encoder: ZeroEncoder,
@@ -237,11 +251,14 @@ object ZeroAgent {
       dirichletAlpha = 10.0 / encoder.numMoves,
       temperatureMoves = encoder.boardSize,
       temperature = 1.0,
-      // One full "lap" of plies before Pass — blocks empty opening Pass–Pass collapse.
-      minPlyBeforePass = encoder.boardSize
+      passOnlyIfNoLegalPlay = false,
+      minPlyBeforePass = math.max(encoder.boardSize, encoder.numberOfPoints / 2)
     )
 
-  /** Eval / GTP: no Dirichlet, argmax visits, Pass always legal. */
+  /**
+    * Eval / GTP / human play: no Dirichlet/temperature; never Pass while a stone play is legal
+    * so a Pass-heavy net cannot resign the midgame.
+    */
   def forEval(
       model: PolicyValueModel,
       encoder: ZeroEncoder,
@@ -257,6 +274,6 @@ object ZeroAgent {
       c = c,
       rand = rand,
       useMcPlayout = useMcPlayout,
-      minPlyBeforePass = 0
+      passOnlyIfNoLegalPlay = true
     )
 }

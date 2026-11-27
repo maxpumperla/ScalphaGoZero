@@ -7,7 +7,7 @@ Modernization finale (Phases 0–10). Prefer this tag over 1.1.1 for the complet
 ### Highlights
 
 - **GTP legality (#41):** `addMove` rejects illegal board plays; `nextMove` no longer masks failed applies as a silent resign — logs, Pass fallback for the side to play, RESIGN only as last resort (or when the game is already over).
-- **Self-play Pass collapse guard:** `forSelfPlay` forbids Pass until ply ≥ boardSize; `recommendedKomi` is 0.5 on ≤9×9; opening empty Pass–Pass episodes are discarded (no training signal).
+- **Pass discipline:** Eval/GTP/Demo never Pass while a stone play is legal; self-play gates Pass until ply ≥ max(size, points/2); `recommendedKomi` is 0.5 on ≤9×9; opening empty Pass–Pass discarded; Demo human games use `forEval` + small-board komi default.
 - **Deferred (documented, not implemented):** GPU (#26), GTP scoring (#37), visualization (#38/#40), large 19×19 training / published weights.
 - **Storch / LibTorch** sole ML backend; **Scala 3.6.4**; AGZ-aligned MCTS; eye-fill early-exit (#39) — carried from 1.1.1.
 - Final smoke + config A rebench: [`performance/COMPARISON.md`](performance/COMPARISON.md).

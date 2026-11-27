@@ -12,7 +12,7 @@
 | PUCT | \(Q + c_{\mathrm{puct}} P \frac{\sqrt{N}}{1+n}\) | Same form; constructor `c` default **2.0** | **Pass** (c not retuned) |
 | Dirichlet at root | Mix ε·Dir(α) into root priors (self-play) | ε=0.25, α=`10/numMoves` on self-play agents | **Pass** |
 | Temperature | τ=1 early, then τ→0 (argmax) | `temperatureMoves` then visit argmax; eval/GTP use 0 | **Pass** |
-| Move from visits | π ∝ visits; legal Pass allowed | Legal moves **including Pass**; self-play gates Pass until ply ≥ boardSize (collapse guard); eval/GTP ungated | **Pass** (+ guard) |
+| Move from visits | π ∝ visits; legal Pass allowed | Self-play: Pass after ply ≥ max(size, points/2). Eval/GTP: **Pass only when no legal Play** | **Pass** (+ discipline) |
 | Training target π | Visit counts at root | Softmax-normalized visit vector over `numMoves` | **Pass** |
 | Value target z | ±1 (or draw 0) from game | ±1 from winner per collector | **Pass** |
 | Weight sharing | One net for both colors | Shared `PolicyValueModel`; `Trainer` fits via black agent only | **Pass** (intended) |
@@ -29,11 +29,12 @@
 | `dirichletAlpha` | `10.0 / numMoves` | unused |
 | `temperatureMoves` | `boardSize` | 0 |
 | `temperature` | 1.0 | n/a (argmax) |
-| `minPlyBeforePass` | `boardSize` | 0 (Pass always legal) |
+| `passOnlyIfNoLegalPlay` | false | **true** |
+| `minPlyBeforePass` | `max(size, points/2)` | n/a |
 | `useMcPlayout` | false | false |
-| komi | `GameResult.recommendedKomi` (0.5 on ≤9×9) | GTP `DEFAULT_KOMI` 6.5 / set_komi |
+| komi | `GameResult.recommendedKomi` (0.5 on ≤9×9) | Demo defaults to recommended; GTP `set_komi` / 6.5 |
 
-**Collapse guard:** opening empty-board Pass–Pass episodes are abandoned (no experience commit). Prevents 6.5-komi White free-wins from poisoning the shared policy on small boards.
+**Pass discipline:** Eval/human/GTP never Pass while a stone play is legal (so a Pass-heavy net cannot dump the midgame). Self-play uses a ply gate so games can still end without filling every dame. Opening empty Pass–Pass episodes are abandoned. Demo human games use `forEval`.
 
 ## Rebench note
 

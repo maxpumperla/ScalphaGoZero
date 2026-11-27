@@ -14,13 +14,13 @@ import org.scalatest.funspec.AnyFunSpec
 import scala.util.Random
 
 /**
-  * Guards against the empty-board Pass–Pass self-play collapse.
+  * Guards against Pass–Pass collapse and premature Pass in eval/human play.
   */
 class PassCollapseGuardTest extends AnyFunSpec {
 
   private val encoder = ZeroEncoder(5)
 
-  /** Stub that puts almost all prior on Pass — would collapse without the ply gate. */
+  /** Stub that puts almost all prior on Pass. */
   private def passHungryModel: PolicyValueModel = new PolicyValueModel {
     override def predict(state: Array[Float], shape: Array[Int]): Prediction = {
       val policy = Array.fill(encoder.numMoves)(1e-6)
@@ -42,31 +42,53 @@ class PassCollapseGuardTest extends AnyFunSpec {
     }
   }
 
-  describe("self-play early Pass gate") {
+  describe("eval Pass discipline (passOnlyIfNoLegalPlay)") {
+    it("selectableMoves drops Pass whenever any Play is present") {
+      val agent = ZeroAgent.forEval(passHungryModel, encoder, roundsPerMove = 1, rand = new Random(1))
+      assert(agent.passOnlyIfNoLegalPlay)
+      val got = agent.selectableMoves(GameState.newGame(5), Seq(Play(2, 2), Move.Pass, Play(3, 3)))
+      assert(got == Seq(Play(2, 2), Play(3, 3)))
+      assert(!got.contains(Move.Pass))
+    }
+
+    it("selectableMoves keeps Pass when it is the only move") {
+      val agent = ZeroAgent.forEval(passHungryModel, encoder, roundsPerMove = 1, rand = new Random(1))
+      assert(agent.selectableMoves(GameState.newGame(5), Seq(Move.Pass)) == Seq(Move.Pass))
+    }
+
+    it("forEval refuses Pass mid-game when stone plays remain (pass-hungry net)") {
+      val agent = ZeroAgent.forEval(passHungryModel, encoder, roundsPerMove = 25, rand = new Random(2))
+      var game = GameState.newGame(5)
+      Seq(Play(1, 1), Play(1, 5), Play(5, 1), Play(5, 5), Play(3, 3)).foreach(m => game = game.applyMove(m))
+      val move = agent.selectMove(game)
+      assert(move != Move.Pass, s"must play a stone while legal plays exist, got $move")
+      assert(move.isInstanceOf[Move.Play])
+    }
+  }
+
+  describe("self-play ply gate") {
     it("forSelfPlay refuses Pass on the empty opening even with Pass-dominant priors") {
       val agent = ZeroAgent.forSelfPlay(passHungryModel, encoder, roundsPerMove = 20, rand = new Random(1))
-      assert(agent.minPlyBeforePass == 5)
+      assert(!agent.passOnlyIfNoLegalPlay)
+      assert(agent.minPlyBeforePass == 12) // max(5, 25/2)
       val move = agent.selectMove(GameState.newGame(5))
       assert(move != Move.Pass, s"opening move must not be Pass, got $move")
       assert(move.isInstanceOf[Move.Play])
     }
 
-    it("allows Pass once ply reaches minPlyBeforePass") {
+    it("forSelfPlay may Pass after minPlyBeforePass with Pass-dominant prior") {
       val agent = ZeroAgent.forSelfPlay(passHungryModel, encoder, roundsPerMove = 25, rand = new Random(2))
       var game = GameState.newGame(5)
-      // Play enough stones so ply >= 5; Pass becomes eligible.
-      val opening = Seq(Play(1, 1), Play(1, 5), Play(5, 1), Play(5, 5), Play(3, 3))
-      opening.foreach(m => game = game.applyMove(m))
-      assert(ZeroAgent.plyCount(game) == 5)
-      val move = agent.selectMove(game)
-      assert(move == Move.Pass, s"expected Pass after gate opens with Pass-only prior, got $move")
-    }
-
-    it("eval agent may still Pass on empty board (no gate)") {
-      val agent = ZeroAgent.forEval(passHungryModel, encoder, roundsPerMove = 20, rand = new Random(3))
-      assert(agent.minPlyBeforePass == 0)
-      val move = agent.selectMove(GameState.newGame(5))
-      assert(move == Move.Pass)
+      // 12 plies so Pass becomes eligible under the self-play gate
+      val cycle = Seq(Play(1, 1), Play(1, 5), Play(5, 1), Play(5, 5), Play(3, 3), Play(3, 2), Play(2, 3), Play(4, 3),
+        Play(3, 4), Play(2, 2), Play(4, 4), Play(2, 4))
+      cycle.foreach(m => if (!game.isOver && game.isValidMove(m)) game = game.applyMove(m))
+      assert(ZeroAgent.plyCount(game) >= agent.minPlyBeforePass || game.isOver)
+      if (!game.isOver) {
+        val move = agent.selectMove(game)
+        assert(move == Move.Pass, s"expected Pass after gate with Pass-only prior, got $move")
+        ()
+      }
     }
   }
 
@@ -88,7 +110,6 @@ class PassCollapseGuardTest extends AnyFunSpec {
     }
 
     it("simulateLearningGame skips reward commit for forced opening Pass-Pass") {
-      // Agents that always Pass — gate would normally block, so use minPlyBeforePass=0.
       val alwaysPass = new PolicyValueModel {
         override def predict(state: Array[Float], shape: Array[Int]): Prediction = {
           val policy = Array.fill(encoder.numMoves)(0.0)
@@ -98,8 +119,24 @@ class PassCollapseGuardTest extends AnyFunSpec {
         override def fit(batch: TrainingBatch): Unit = ()
         override def save(path: Path): Unit = ()
       }
-      val black = new ZeroAgent(alwaysPass, encoder, roundsPerMove = 5, rand = new Random(0), minPlyBeforePass = 0)
-      val white = new ZeroAgent(alwaysPass, encoder, roundsPerMove = 5, rand = new Random(1), minPlyBeforePass = 0)
+      val black =
+        new ZeroAgent(
+          alwaysPass,
+          encoder,
+          roundsPerMove = 5,
+          rand = new Random(0),
+          passOnlyIfNoLegalPlay = false,
+          minPlyBeforePass = 0
+        )
+      val white =
+        new ZeroAgent(
+          alwaysPass,
+          encoder,
+          roundsPerMove = 5,
+          rand = new Random(1),
+          passOnlyIfNoLegalPlay = false,
+          minPlyBeforePass = 0
+        )
       black.collector = new ZeroExperienceCollector()
       white.collector = new ZeroExperienceCollector()
 

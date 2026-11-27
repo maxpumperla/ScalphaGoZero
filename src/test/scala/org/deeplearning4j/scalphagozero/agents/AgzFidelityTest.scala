@@ -70,10 +70,8 @@ class AgzFidelityTest extends AnyFunSpec {
     }
   }
 
-  describe("Pass included in visit selection") {
-    it("can select Pass when it has the unique max visits among legal moves") {
-      // Build a tiny agent path: reuse selectValidNextMove indirectly via a node with only Pass highly visited.
-      // We exercise ZeroTreeNode + argmax path with Pass legal on empty board after filtering.
+  describe("Pass in visit selection") {
+    it("prefers a stone play over Pass when both are legal (even with Pass-dominant prior)") {
       val stub = new PolicyValueModel {
         override def predict(state: Array[Float], shape: Array[Int]): Prediction = {
           val policy = Array.fill(encoder.numMoves)(0.0)
@@ -85,8 +83,7 @@ class AgzFidelityTest extends AnyFunSpec {
       }
       val agent = new ZeroAgent(stub, encoder, roundsPerMove = 30, rand = new Random(0), useMcPlayout = false)
       val move = agent.selectMove(GameState.newGame(5))
-      // With Pass-dominant prior and enough sims, Pass should win visit race often; at least allow Pass.
-      assert(move == Move.Pass || move.isInstanceOf[Move.Play])
+      assert(move.isInstanceOf[Move.Play], s"expected a stone play, got $move")
     }
   }
 }

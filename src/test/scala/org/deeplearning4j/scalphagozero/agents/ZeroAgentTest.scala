@@ -23,8 +23,8 @@ class ZeroAgentTest extends AnyFunSpec {
     val move = zeroAgent.selectMove(gameState)
 
     it("should have selected move") {
-      // Deterministic under frozen Storch test checkpoint + visit argmax (Pass now legal)
-      assert(move == Move.Pass)
+      // Deterministic under frozen Storch test checkpoint + visit argmax; Pass omitted while Plays remain
+      assert(move == Play(4, 3))
     }
   }
 

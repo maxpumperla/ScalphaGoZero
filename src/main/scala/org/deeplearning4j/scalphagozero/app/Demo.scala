@@ -46,9 +46,12 @@ class Demo() {
     if (episodes > 0)
       optionallySaveModel(blackAgent.model, size, numLayers)
 
+    // Human match: eval settings (no Dirichlet / temperature) + board-scaled komi default.
+    val playAgent = ZeroAgent.forEval(blackAgent.model, encoder, roundsPerMove, rand = rnd)
     val humanAgent = new HumanAgent()
-    val komi = input.getInteger("How much komi for white? 0.5 +", 6, 0, 7)
-    val _ = ZeroSimulator.simulateGame(blackAgent, humanAgent, blackAgent.encoder.boardSize, komi + 0.5f)
+    val defaultKomiUnits = if (size <= 9) 0 else 6 // prompt is "0.5 + N" → 0.5 on small boards
+    val komi = input.getInteger("How much komi for white? 0.5 +", defaultKomiUnits, 0, 7)
+    val _ = ZeroSimulator.simulateGame(playAgent, humanAgent, playAgent.encoder.boardSize, komi + 0.5f)
   }
 
   private def getModel(numLayers: Int, encoder: ZeroEncoder): PolicyValueModel = {
