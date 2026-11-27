@@ -146,8 +146,7 @@ class ZeroAgent(
       val idx = ProbabilityDistribution(weights, rand).selectRandomIdx()
       validMoves(idx)
     } else {
-      val movesWithVisitCounts = validMoves.map(m => (m, root.visitCount(m)))
-      movesWithVisitCounts.maxBy { case (m, visits) => (visits, encoder.encodeMove(m)) }._1
+      argMaxRandomTies(validMoves, m => root.visitCount(m).toDouble)
     }
 
   def selectBranch(node: ZeroTreeNode): Move = {
@@ -161,12 +160,29 @@ class ZeroAgent(
       q + this.c * p * Math.sqrt(totalCount.doubleValue()) / (n + 1)
     }
 
-    if (moves.isEmpty) {
-      Move.Pass
-    } else {
-      val movesWithScore = moves.map(m => (m, scoreBranch(m)))
-      movesWithScore.maxBy { case (m, score) => (score, encoder.encodeMove(m)) }._1
+    if (moves.isEmpty) Move.Pass
+    else argMaxRandomTies(moves, scoreBranch)
+  }
+
+  /**
+    * Pick an item with maximal score; break exact ties uniformly with [[rand]].
+    * Avoids encode-index bias from `maxBy (score, encodeMove)`.
+    */
+  private[agents] def argMaxRandomTies[A](items: Seq[A], score: A => Double): A = {
+    var best = Double.NegativeInfinity
+    val tied = scala.collection.mutable.ArrayBuffer.empty[A]
+    for (a <- items) {
+      val s = score(a)
+      if (s > best) {
+        best = s
+        tied.clear()
+        tied += a
+      } else if (s == best) {
+        tied += a
+      }
     }
+    val idx = rand.nextInt(tied.size)
+    tied(idx)
   }
 
   def train(experience: ZeroExperienceBuffer): Unit = {

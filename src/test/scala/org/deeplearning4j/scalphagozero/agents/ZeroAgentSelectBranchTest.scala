@@ -24,8 +24,8 @@ class ZeroAgentSelectBranchTest extends AnyFunSpec {
     override def save(path: Path): Unit = ()
   }
 
-  private def agent(c: Double = 2.0): ZeroAgent =
-    new ZeroAgent(dummyModel, encoder, roundsPerMove = 1, c = c, rand = new Random(1))
+  private def agent(c: Double = 2.0, rand: Random = new Random(1)): ZeroAgent =
+    new ZeroAgent(dummyModel, encoder, roundsPerMove = 1, c = c, rand = rand)
 
   private def node(priors: Map[Move, Double], value: Double = 0.0): ZeroTreeNode =
     new ZeroTreeNode(GameState.newGame(5), value, priors, None, None)
@@ -53,6 +53,30 @@ class ZeroAgentSelectBranchTest extends AnyFunSpec {
       for (_ <- 1 to 20) n.recordVisit(Play(1, 1), 0.2)
       val chosen = agent(c = 5.0).selectBranch(n)
       assert(chosen == Play(5, 5))
+    }
+
+    it("argMaxRandomTies samples uniformly among equal scores") {
+      // Use one advancing RNG: java.util.Random's first nextInt(2) is 1 for many small seeds.
+      val items = Seq(Play(1, 1), Play(5, 5))
+      val a = agent(rand = new Random(12345))
+      val counts = scala.collection.mutable.Map[Move, Int]().withDefaultValue(0)
+      for (_ <- 0 until 200) {
+        counts(a.argMaxRandomTies(items, (_: Move) => 1.0)) += 1
+      }
+      assert(counts(Play(1, 1)) > 40, s"expected many low-index picks, got $counts")
+      assert(counts(Play(5, 5)) > 40, s"expected many high-index picks, got $counts")
+    }
+
+    it("breaks equal PUCT ties without favoring higher encodeMove indices") {
+      // Play(1,1) encode=0, Play(5,5) encode=24 — old maxBy(_, encode) always picked (5,5).
+      val n = node(Map(Play(1, 1) -> 0.5, Play(5, 5) -> 0.5))
+      val a = agent(rand = new Random(12345))
+      val counts = scala.collection.mutable.Map[Move, Int]().withDefaultValue(0)
+      for (_ <- 0 until 200) {
+        counts(a.selectBranch(n)) += 1
+      }
+      assert(counts(Play(1, 1)) > 40, s"expected many low-index picks, got $counts")
+      assert(counts(Play(5, 5)) > 40, s"expected many high-index picks, got $counts")
     }
   }
 }

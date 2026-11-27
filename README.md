@@ -131,31 +131,43 @@ sbt assembly          # fat jar makes each chunk much faster to start
 chmod +x trainOvernight.sh
 ```
 
-#### Short test (do this before a long overnight)
+#### Clean restart (recommended after weak / polluted runs)
 
-Run from **Terminal.app** / iTerm (not an IDE run console), so the job is not tied to an editor session:
+Do **not** keep training a `_trained` file that was filled with low-MCTS smoke chunks (5/25 sims). Wipe it and copy from the shipped random seed, then train at a **consistent** MCTS depth:
 
 ```bash
-# ~1 hour wall clock, smaller chunks (safer)
-DURATION_HOURS=1 EPISODES=5 ROUNDS=25 BATCH=5 ./trainOvernight.sh
+sbt assembly
+mkdir -p models/archive
+mv -f models/model_size_9_layers_3_trained.storch \
+  "models/archive/model_size_9_layers_3_trained-$(date +%Y%m%d-%H%M).storch" 2>/dev/null || true
+cp models/model_size_9_layers_3.storch models/model_size_9_layers_3_trained.storch
+
+# Prefer Temurin 21 for LibTorch stability (script also auto-picks it when present).
+export JAVA_HOME=/Library/Java/JavaVirtualMachines/temurin-21.jdk/Contents/Home
+
+# Full night: consistent 100 MCTS — do not drop ROUNDS for "smoke" into this same file.
+DURATION_HOURS=8 EPISODES=5 ROUNDS=100 BATCH=5 ./trainOvernight.sh
 ```
 
-Watch progress in another terminal:
+Short sanity check (same MCTS depth, short wall clock — still do not mix lower `ROUNDS` into the eval weights):
+
+```bash
+DURATION_SECS=600 EPISODES=5 ROUNDS=100 BATCH=5 ./trainOvernight.sh
+```
+
+Watch progress:
 
 ```bash
 tail -f logs/train-overnight-$(date +%Y%m%d).log
 ```
 
-You should see `episode N/5`, then `checkpoint saved after episode …`, then `Attempt K OK`. If you only see the banner and then silence for a long time with no `episode` lines, something is wrong (or an old jar without progress logging is being used — re-run `sbt assembly`).
+You should see `episode N/5`, then `checkpoint saved after episode …`, then `Chunk K OK`. Restart Sabaki afterward so GTP reloads `_trained`.
 
 #### Full overnight (default: 6h, 10 episodes × 50 MCTS per chunk)
 
 ```bash
 # Script auto-wraps with macOS caffeinate to reduce sleep kills.
 ./trainOvernight.sh
-
-# Or explicitly:
-# caffeinate -dims ./trainOvernight.sh
 ```
 
 Env overrides: `DURATION_HOURS` (or `DURATION_SECS` for short tests), `EPISODES`, `ROUNDS`, `BATCH`, `MODEL`, `SEED_MODEL`, `MAX_CONSECUTIVE_FAILURES`.  

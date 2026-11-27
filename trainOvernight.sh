@@ -4,8 +4,11 @@
 # Defaults are intentionally modest so each chunk finishes and checkpoints often:
 #   10 episodes × 50 MCTS, batch 5, 6 hours → models/model_size_9_layers_3_trained.storch
 #
-# Short test (about 30–60 minutes of wall clock depending on machine):
-#   DURATION_HOURS=1 EPISODES=5 ROUNDS=25 ./trainOvernight.sh
+# Clean restart (wipe polluted _trained, consistent high MCTS — see README):
+#   cp models/model_size_9_layers_3.storch models/model_size_9_layers_3_trained.storch
+#   DURATION_HOURS=8 EPISODES=5 ROUNDS=100 BATCH=5 ./trainOvernight.sh
+#
+# Do not mix low ROUNDS (5/25) smoke into the same _trained file you evaluate.
 #
 # Recommended: run from Terminal.app (not an IDE console), prevent sleep:
 #   caffeinate -dims ./trainOvernight.sh

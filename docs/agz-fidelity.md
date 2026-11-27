@@ -12,7 +12,7 @@
 | PUCT | \(Q + c_{\mathrm{puct}} P \frac{\sqrt{N}}{1+n}\) | Same form; constructor `c` default **2.0** | **Pass** (c not retuned) |
 | Dirichlet at root | Mix ε·Dir(α) into root priors (self-play) | ε=0.25, α=`10/numMoves` on self-play agents | **Pass** |
 | Temperature | τ=1 early, then τ→0 (argmax) | `temperatureMoves` then visit argmax; eval/GTP use 0 | **Pass** |
-| Move from visits | π ∝ visits; legal Pass allowed | Self-play: Pass after ply ≥ max(size, points/2). Eval/GTP: **Pass only when no legal Play** | **Pass** (+ discipline) |
+| Move from visits | π ∝ visits; legal Pass allowed | Self-play: Pass after ply ≥ max(size, points/2). Eval/GTP: **Pass only when no legal Play**. Equal visit/PUCT ties broken uniformly at random (not by encode index) | **Pass** (+ discipline) |
 | Training target π | Visit counts at root | Softmax-normalized visit vector over `numMoves` | **Pass** |
 | Value target z | ±1 (or draw 0) from game | ±1 from winner per collector | **Pass** |
 | Weight sharing | One net for both colors | Shared `PolicyValueModel`; `Trainer` fits via black agent only | **Pass** (intended) |
