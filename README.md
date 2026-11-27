@@ -31,25 +31,60 @@ Regenerate checked-in Dual-ResNet checkpoints (5×5 and 9×9) with:
 sbt "runMain org.deeplearning4j.scalphagozero.app.GenerateStorchCheckpoints"
 ```
 
-### GTP Client
+### GTP Client (Sabaki)
 
-It is possible to build a fat executable jar that can be used as a GTP client for Go front ends like [Sabaki](https://sabaki.yichuanshen.de/). First run `sbt assembly` to build the fat jar. The engine can be run as
+Build a fat jar that speaks [GTP](https://www.lysator.liu.se/~gunnar/gtp/) for Go GUIs such as [Sabaki](https://sabaki.yichuanshen.de/):
+
+```bash
+sbt assembly
 ```
+
+You can run the engine directly from the project root:
+
+```bash
 java -jar target/scala-3.6.4/ScalphaGoZero-assembly-1.2.0.jar gtp
 ```
-However, you should use the gtpClient.bat (on Windows) when configuring Sabaki.
-Go to *Engines | Manage Engines* in the top menu, then add a ScalphaGoZero engine as shown here.
 
-![add scalphaGoZero engine to Sabaki](images/sabaki_manage_engines.PNG)
+GTP mode reads commands from stdin (Sabaki does this for you). A quick smoke test:
 
-Then, from the menu, do *File | New*.
-This allows you to configure a new game and have one or both
-players use the engine that you just added.
-It will attempt to load the model file from the `models` directory based on the board size specified. Currently, there is a 5×5 checkpoint at `models/model_size_5_layers_2.storch`.
+```bash
+printf 'protocol_version\nname\nboardsize 5\nclear_board\ngenmove b\nquit\n' \
+  | java -jar target/scala-3.6.4/ScalphaGoZero-assembly-1.2.0.jar gtp
+```
+
+You should see GTP replies such as `= 2`, `= ScalphaGoZero`, and a move like `= a3`. A Log4j “could not find a logging implementation” line on startup is harmless (SimpleLogger fallback); LibTorch still loads from the jar.
+
+For Sabaki, point the engine at the wrapper script for your OS instead of invoking `java` by hand. The wrappers live in the repo root and launch that fat jar in GTP mode.
+
+#### macOS
+
+1. From the project root, make the shell wrapper executable (once):
+   ```bash
+   chmod +x gtpClient.sh
+   ```
+2. In Sabaki, open **Engines → Manage Engines** and add an engine:
+   - **Path:** absolute path to `gtpClient.sh`  
+     (e.g. `/Users/you/projects/ScalphaGoZero/gtpClient.sh`)
+   - **Initial directory / working directory:** the project root  
+     (e.g. `/Users/you/projects/ScalphaGoZero`) so relative `models/` paths resolve.
+3. Ensure `java` is on your PATH (Temurin / OpenJDK 17+ is fine).
+
+#### Windows
+
+1. In Sabaki, open **Engines → Manage Engines** and add an engine:
+   - **Path:** absolute path to `gtpClient.bat`  
+     (e.g. `C:\Users\you\projects\ScalphaGoZero\gtpClient.bat`)
+   - **Initial directory / working directory:** the project root  
+     (e.g. `C:\Users\you\projects\ScalphaGoZero`).
+2. Ensure `java` is on your PATH.
+
+![add ScalphaGoZero engine to Sabaki](images/sabaki_manage_engines.PNG)
+
+Then **File → New**. For Black, White, or both, select the ScalphaGoZero engine you added. The engine loads a checkpoint from `models/` for the chosen board size (5×5: `models/model_size_5_layers_2.storch`; 9×9: `models/model_size_9_layers_3.storch`).
 
 ![Sabaki play with ScalphaGoZero engine](images/sabaki_gtp_game.PNG)
 
-When running, information and errors are logged to output.log.
+While the engine runs, information and errors go to `output.log` in the working directory.
 
 ### Benchmarks (Phase 0 baseline)
 
@@ -103,7 +138,7 @@ Legacy MC leaf eval remains behind `useMcPlayout=true`. See [`docs/agz-fidelity.
 Quite a few concepts are needed to build an AlphaGoZero system, ScalphaGoZero is intended
 as a software developer friendly approach with clean abstractions to help users get 
 started. Many of the concepts used here can be reused for other games, only the basics are
-really designed for the game of Go. For black, or white, or both, select the ScalphaGoZero engine that you just added and play the game.
+really designed for the game of Go.
 
 - Basics: To let a computer play a game you need to code the basics of the game, including 
 what a [Go board](https://github.com/maxpumperla/ScalphaGoZero/blob/master/src/main/scala/org/deeplearning4j/scalphagozero/board/GoBoard.scala),

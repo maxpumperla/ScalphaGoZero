@@ -10,12 +10,16 @@ Compile / run / connectInput := true
 // Storch (storch_core 0.7.6) ships TASTy from Scala 3.6.x — must use >= 3.6.4 (3.3 LTS cannot read it).
 scalaVersion := "3.6.4"
 
+// Keep JavaCPP pom.properties so Loader can resolve org.bytedeco:* versions in the fat jar.
+// Discarding all of META-INF causes "Version of org.bytedeco:openblas/pytorch could not be found."
 ThisBuild / assemblyMergeStrategy := {
   case PathList("META-INF", "MANIFEST.MF") => MergeStrategy.discard
-  case PathList("META-INF", xs @ _*)       => MergeStrategy.discard
-  case "reference.conf"                   => MergeStrategy.concat
-  case x if x.endsWith(".proto")          => MergeStrategy.rename
-  case _                                  => MergeStrategy.first
+  case PathList("META-INF", "maven", xs @ _*) if xs.lastOption.contains("pom.properties") =>
+    MergeStrategy.first
+  case PathList("META-INF", xs @ _*) => MergeStrategy.discard
+  case "reference.conf"              => MergeStrategy.concat
+  case x if x.endsWith(".proto")     => MergeStrategy.rename
+  case _                             => MergeStrategy.first
 }
 
 // JCenter is gone; gonector is not on Maven Central — use a public JCenter mirror.
