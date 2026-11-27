@@ -108,6 +108,80 @@ Env: `SCALPHAGO_ML_BACKEND` (default `storch`).
 
 **Smoke snapshot (same Mac aarch64 CPU):** Phase 0 DL4J baseline ~26 s/episode → **1.2.0 Storch ~0.2–1.3 s/episode** (~20–100×). Strength on smoke (n=2) is noisy; use config A for a 10-game proxy. See COMPARISON.md.
 
+### Overnight 9×9 training (`trainOvernight.sh`)
+
+Self-play runs in **small chunks**, each in a **fresh JVM**, so LibTorch/JavaCPP native memory (`nopointergc`) cannot grow into a SIGKILL that wipes the whole night. The shipped 9×9 checkpoint is left alone; training writes `models/model_size_9_layers_3_trained.storch`. Within a chunk, weights are checkpointed after every training batch.
+
+**Do not use** interactive `sbt run` Demo or a single huge `benchmark` job for this — those keep one JVM forever and often die with exit **137** (SIGKILL) or a LibTorch **SIGSEGV**.
+
+#### Setup (once)
+
+```bash
+cd /path/to/ScalphaGoZero
+sbt assembly          # fat jar makes each chunk much faster to start
+chmod +x trainOvernight.sh
+```
+
+#### Short test (do this before a long overnight)
+
+Run from **Terminal.app** / iTerm (not an IDE run console), so the job is not tied to an editor session:
+
+```bash
+# ~1 hour wall clock, smaller chunks (safer)
+DURATION_HOURS=1 EPISODES=5 ROUNDS=25 BATCH=5 ./trainOvernight.sh
+```
+
+Watch progress in another terminal:
+
+```bash
+tail -f logs/train-overnight-$(date +%Y%m%d).log
+```
+
+You should see `episode N/5`, then `checkpoint saved after episode …`, then `Attempt K OK`. If you only see the banner and then silence for a long time with no `episode` lines, something is wrong (or an old jar without progress logging is being used — re-run `sbt assembly`).
+
+#### Full overnight (default: 6h, 10 episodes × 50 MCTS per chunk)
+
+```bash
+# Script auto-wraps with macOS caffeinate to reduce sleep kills.
+./trainOvernight.sh
+
+# Or explicitly:
+# caffeinate -dims ./trainOvernight.sh
+```
+
+Env overrides: `DURATION_HOURS` (or `DURATION_SECS` for short tests), `EPISODES`, `ROUNDS`, `BATCH`, `MODEL`, `SEED_MODEL`, `MAX_CONSECUTIVE_FAILURES`.  
+Logs: `logs/train-overnight-YYYYMMDD.log`. PID file: `logs/train-overnight.pid`.
+
+One-shot chunk without the loop (useful for debugging):
+
+```bash
+sbt "runMain org.deeplearning4j.scalphagozero.app.ScalphaGoZero train --episodes 2 --rounds 10 --batch 2"
+# or, after assembly:
+java -Xmx16G -Dorg.bytedeco.javacpp.nopointergc=true \
+  -Dorg.bytedeco.javacpp.maxbytes=8G -Dorg.bytedeco.javacpp.maxphysicalbytes=24G \
+  --enable-native-access=ALL-UNNAMED \
+  -jar target/scala-3.6.4/ScalphaGoZero-assembly-1.2.0.jar \
+  train --episodes 5 --rounds 25 --batch 5
+```
+
+#### Morning: use the trained weights in Sabaki/GTP
+
+GTP loads `model_size_<size>_layers_<n>.storch`. Copy the trained file over (backup first):
+
+```bash
+cp models/model_size_9_layers_3.storch models/model_size_9_layers_3.storch.bak
+cp models/model_size_9_layers_3_trained.storch models/model_size_9_layers_3.storch
+```
+
+#### Failure cheat-sheet
+
+| Symptom | Meaning | What to do |
+|---------|---------|------------|
+| `exit 137` | SIGKILL (often native memory) | Lower `EPISODES` / `ROUNDS`; close other JVMs; keep chunked restarts |
+| `SIGSEGV` / exit 134 in `libjnitorch` | Known flaky native crash (often *after* a successful save) | Script treats `train chunk done` as success; otherwise retries |
+| Log stops after banner, no `Attempt … OK/FAILED` | Job/sleep killed the shell before it could log | Use Terminal + `caffeinate`; check `logs/train-overnight.pid` |
+| No `episode N/M` lines | Old fat jar or hung process | `sbt assembly` then restart script |
+
 ### ML backends
 
 Agents/GTP talk to [`PolicyValueModel`](src/main/scala/org/deeplearning4j/scalphagozero/ml/PolicyValueModel.scala).

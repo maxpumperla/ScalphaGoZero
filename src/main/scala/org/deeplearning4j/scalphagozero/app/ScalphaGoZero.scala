@@ -7,6 +7,7 @@ import org.deeplearning4j.scalphagozero.benchmark.BenchmarkRunner
   *  - no args      → interactive Demo
   *  - gtp          → GTP client for Sabaki / GUIs
   *  - benchmark …  → non-interactive baseline harness
+  *  - train …      → one self-play chunk with checkpoint save (overnight scripts)
   *
   * @author Max Pumperla
   * @author Barry Becker
@@ -41,8 +42,10 @@ object ScalphaGoZero {
         case "benchmark" =>
           val config = BenchmarkRunner.parseArgs(argv.drop(1))
           val _ = new BenchmarkRunner(config).run()
+        case "train" =>
+          TrainRunner.run(argv.drop(1))
         case other =>
-          System.err.println(s"Unknown mode '$other'. Use no args (demo), 'gtp', or 'benchmark'.")
+          System.err.println(s"Unknown mode '$other'. Use no args (demo), 'gtp', 'benchmark', or 'train'.")
           sys.exit(1)
       }
   }

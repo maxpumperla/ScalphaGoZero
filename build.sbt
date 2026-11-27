@@ -73,11 +73,12 @@ lazy val jvmOpenFlags = Seq(
 
 Compile / run / fork := true
 Compile / run / javaOptions ++= Seq(
-  "-Xms2G",
-  "-Xmx8G",
+  // Overnight / 9x9 self-play: generous heap + native budget on 48G hosts.
+  "-Xms4G",
+  "-Xmx16G",
   "-Dorg.bytedeco.javacpp.nopointergc=true",
-  "-Dorg.bytedeco.javacpp.maxbytes=4G",
-  "-Dorg.bytedeco.javacpp.maxphysicalbytes=12G"
+  "-Dorg.bytedeco.javacpp.maxbytes=8G",
+  "-Dorg.bytedeco.javacpp.maxphysicalbytes=24G"
 ) ++ jvmOpenFlags
 
 Test / fork := true

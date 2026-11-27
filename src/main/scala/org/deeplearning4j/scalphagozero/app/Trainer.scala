@@ -11,30 +11,42 @@ import org.deeplearning4j.scalphagozero.simulation.ZeroSimulator
   */
 case class Trainer(batchSize: Int = Trainer.DEFAULT_BATCH_SIZE) {
 
-  /** Play game simulations in batches, and train the black model incrementally after each batch of simulated games. */
+  /**
+    * Play game simulations in batches, and train the black model incrementally after each batch.
+    *
+    * @param progress if true (or [[verbose]]), print a one-line heartbeat per episode (flushed)
+    * @param afterBatch called after each successful weight update (e.g. checkpoint save)
+    */
   def runSimulationsAndTrain(
       episodes: Int,
       blackAgent: ZeroAgent,
       whiteAgent: ZeroAgent,
-      verbose: Boolean = true
+      verbose: Boolean = true,
+      progress: Boolean = false,
+      afterBatch: Int => Unit = _ => ()
   ): TrainingStats = {
 
     var simulationTime: Long = 0
     var trainingTime: Long = 0
 
     for (i <- 1 to episodes) {
-      if (verbose) println("episode " + i)
+      if (verbose || progress) {
+        println(s"episode $i/$episodes")
+        System.out.flush()
+      }
       val startSim = System.currentTimeMillis()
       ZeroSimulator.simulateLearningGame(blackAgent, whiteAgent, verbose = verbose)
       simulationTime += (System.currentTimeMillis() - startSim)
 
       if (i % batchSize == 0) {
         trainingTime += train(blackAgent, whiteAgent, verbose)
+        afterBatch(i)
       }
     }
 
     if (episodes % batchSize != 0) {
       trainingTime += train(blackAgent, whiteAgent, verbose) // train based on those leftover at the end
+      afterBatch(episodes)
     }
 
     val stats = TrainingStats(simulationTime, trainingTime, episodes, batchSize)
