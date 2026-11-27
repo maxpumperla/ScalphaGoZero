@@ -67,6 +67,17 @@ object TrainRunner {
         f"sec/episode=${stats.secondsPerEpisode}%.2f saved=$modelPath"
     )
     System.out.flush()
+    // Sentinel for the overnight shell (survives native teardown crashes / missing ripgrep).
+    try {
+      val ok = Path.of("logs/last-train-chunk.ok")
+      val parent = ok.getParent
+      if (parent != null) {
+        val _ = Files.createDirectories(parent)
+      }
+      Files.writeString(ok, s"${System.currentTimeMillis()} $modelPath\n")
+    } catch {
+      case _: Throwable => ()
+    }
     // LibTorch/JavaCPP often SIGSEGVs in native teardown after a successful chunk.
     // Halt skips shutdown hooks so the overnight script sees a clean exit 0.
     Runtime.getRuntime.halt(0)

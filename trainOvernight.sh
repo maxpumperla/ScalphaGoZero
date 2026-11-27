@@ -33,10 +33,14 @@ BLOCKS="${BLOCKS:-3}"
 MODEL="${MODEL:-models/model_size_9_layers_3_trained.storch}"
 SEED_MODEL="${SEED_MODEL:-models/model_size_9_layers_3.storch}"
 SEED="${SEED:-1}"
-MAX_CONSECUTIVE_FAILURES="${MAX_CONSECUTIVE_FAILURES:-3}"
+MAX_CONSECUTIVE_FAILURES="${MAX_CONSECUTIVE_FAILURES:-5}"
 RETRY_SLEEP_SEC="${RETRY_SLEEP_SEC:-15}"
+# LibTorch often Abort/SIGSEGVs at JVM startup; retry quietly before counting a real failure.
+STARTUP_RETRIES="${STARTUP_RETRIES:-5}"
+STARTUP_RETRY_SLEEP_SEC="${STARTUP_RETRY_SLEEP_SEC:-2}"
 
 JAR="target/scala-3.6.4/ScalphaGoZero-assembly-1.2.0.jar"
+OK_SENTINEL="logs/last-train-chunk.ok"
 # Prefer Temurin/OpenJDK 21 when available — JDK 25 has been flakier with LibTorch natives here.
 if [[ -n "${JAVA_HOME:-}" && -x "${JAVA_HOME}/bin/java" ]]; then
   JAVA_BIN="${JAVA_HOME}/bin/java"
@@ -85,16 +89,16 @@ fi
 attempt=0
 ok_chunks=0
 failures=0
+startup_crashes=0
 
 log() {
   local msg="[$(date '+%Y-%m-%d %H:%M:%S')] $*"
-  # Line-buffer to both the log file and stdout (so nohup/tail -f stay current).
   echo "$msg" | tee -a "$LOG"
 }
 
 cleanup() {
   local ec=$?
-  log "trainOvernight exiting (code=${ec}) ok_chunks=${ok_chunks} attempts=${attempt}"
+  log "trainOvernight exiting (code=${ec}) ok_chunks=${ok_chunks} attempts=${attempt} startup_crashes=${startup_crashes}"
   rm -f "$PID_FILE"
 }
 trap cleanup EXIT
@@ -103,12 +107,37 @@ trap 'log "Caught SIGTERM"; exit 143' TERM
 
 echo $$ >"$PID_FILE"
 
-run_chunk() {
+is_native_crash_exit() {
+  case "$1" in
+    133|134|136|139) return 0 ;; # Trace/BPT, Abort, SIGBUS-ish, SIGSEGV
+    *) return 1 ;;
+  esac
+}
+
+run_java_once() {
+  rm -f "$OK_SENTINEL"
   if [[ -f "$JAR" ]]; then
-    "$JAVA_BIN" "${JAVA_FLAGS[@]}" -jar "$JAR" "${TRAIN_ARGS[@]}"
+    # Avoid stdbuf: on some Macs bash prints noisy "Abort trap" attributed to stdbuf
+    # even though the fault is inside LibTorch. Scala already flushes progress lines.
+    "$JAVA_BIN" "${JAVA_FLAGS[@]}" -jar "$JAR" "${TRAIN_ARGS[@]}" >>"$LOG" 2>&1
   else
-    sbt -batch "runMain org.deeplearning4j.scalphagozero.app.ScalphaGoZero train --board-size ${BOARD_SIZE} --blocks ${BLOCKS} --rounds ${ROUNDS} --episodes ${EPISODES} --batch ${BATCH} --model ${MODEL} --seed-model ${SEED_MODEL} --seed ${SEED}"
+    sbt -batch "runMain org.deeplearning4j.scalphagozero.app.ScalphaGoZero train --board-size ${BOARD_SIZE} --blocks ${BLOCKS} --rounds ${ROUNDS} --episodes ${EPISODES} --batch ${BATCH} --model ${MODEL} --seed-model ${SEED_MODEL} --seed ${SEED}" >>"$LOG" 2>&1
   fi
+}
+
+chunk_succeeded() {
+  local ec=$1
+  local log_lines_before=$2
+  if [[ $ec -eq 0 ]]; then
+    return 0
+  fi
+  if [[ -f "$OK_SENTINEL" ]]; then
+    return 0
+  fi
+  if tail -n +"$((log_lines_before + 1))" "$LOG" 2>/dev/null | grep -q '^train chunk done:'; then
+    return 0
+  fi
+  return 1
 }
 
 if [[ -n "$DURATION_SECS" ]]; then
@@ -117,7 +146,7 @@ else
   log "Overnight train start: duration=${DURATION_HOURS}h episodes/chunk=${EPISODES} rounds=${ROUNDS} batch=${BATCH} model=${MODEL}"
 fi
 log "Deadline: $(date -r "$deadline" '+%Y-%m-%d %H:%M:%S' 2>/dev/null || date -d "@$deadline" '+%Y-%m-%d %H:%M:%S')"
-log "pid=$$ caffeinated=${SCALPHAGO_CAFFEINATED:-0} java=${JAVA_BIN}"
+log "pid=$$ caffeinated=${SCALPHAGO_CAFFEINATED:-0} java=${JAVA_BIN} startup_retries=${STARTUP_RETRIES}"
 if [[ -f "$JAR" ]]; then
   log "Using fat jar: $JAR"
 else
@@ -127,56 +156,69 @@ fi
 while true; do
   now="$(date +%s)"
   if (( now >= deadline )); then
-    log "Deadline reached after ${ok_chunks} successful chunk(s) (${attempt} attempts). Stopping."
+    log "Deadline reached after ${ok_chunks} successful chunk(s) (${attempt} attempts, ${startup_crashes} startup crashes). Stopping."
     break
   fi
 
   attempt=$((attempt + 1))
   remaining=$((deadline - now))
-  log "=== Attempt ${attempt} starting (${remaining}s until deadline; ok_chunks=${ok_chunks}) ==="
+  log "=== Chunk ${attempt} starting (${remaining}s until deadline; ok_chunks=${ok_chunks}) ==="
 
-  log_lines_before="$(wc -l <"$LOG" | tr -d ' ')"
+  chunk_ok=0
+  last_ec=1
+  try=1
+  while (( try <= STARTUP_RETRIES )); do
+    now="$(date +%s)"
+    if (( now >= deadline )); then
+      break
+    fi
 
-  set +e
-  # Prefer line-buffered Java so episode heartbeats show up promptly under tee/tail -f.
-  if [[ -f "$JAR" ]] && command -v stdbuf >/dev/null 2>&1; then
-    stdbuf -oL -eL "$JAVA_BIN" "${JAVA_FLAGS[@]}" -jar "$JAR" "${TRAIN_ARGS[@]}" >>"$LOG" 2>&1
-    ec=$?
-  else
-    run_chunk >>"$LOG" 2>&1
-    ec=$?
-  fi
-  set -e
+    log_lines_before="$(wc -l <"$LOG" | tr -d ' ')"
+    set +e
+    run_java_once
+    last_ec=$?
+    set -e
 
-  # Success if clean exit, or checkpoint finished before a known native teardown crash (134/SIGSEGV).
-  # Use grep (not rg) so macOS Terminal works without ripgrep on PATH.
-  chunk_done=0
-  if tail -n +"$((log_lines_before + 1))" "$LOG" | grep -q '^train chunk done:'; then
-    chunk_done=1
-  fi
+    if chunk_succeeded "$last_ec" "$log_lines_before"; then
+      chunk_ok=1
+      break
+    fi
 
-  if [[ $ec -eq 0 || $chunk_done -eq 1 ]]; then
+    if is_native_crash_exit "$last_ec"; then
+      startup_crashes=$((startup_crashes + 1))
+      if (( try < STARTUP_RETRIES )); then
+        log "  native startup crash (exit ${last_ec}), quiet retry ${try}/${STARTUP_RETRIES}..."
+        sleep "$STARTUP_RETRY_SLEEP_SEC"
+        try=$((try + 1))
+        continue
+      fi
+    fi
+    # Non-retryable failure, or startup retries exhausted.
+    break
+  done
+
+  if [[ $chunk_ok -eq 1 ]]; then
     failures=0
     ok_chunks=$((ok_chunks + 1))
-    if [[ $ec -ne 0 && $chunk_done -eq 1 ]]; then
-      log "Attempt ${attempt} OK (checkpoint done; process exit ${ec} ignored — native teardown crash). Model: ${MODEL}"
+    if [[ $last_ec -ne 0 ]]; then
+      log "Chunk ${attempt} OK (checkpoint done; process exit ${last_ec} ignored). Model: ${MODEL}"
     else
-      log "Attempt ${attempt} OK (exit ${ec}). Model: ${MODEL}"
+      log "Chunk ${attempt} OK. Model: ${MODEL}"
     fi
   else
     failures=$((failures + 1))
-    log "Attempt ${attempt} FAILED (exit ${ec}). consecutive_failures=${failures}/${MAX_CONSECUTIVE_FAILURES}"
-    if [[ $ec -eq 137 ]]; then
+    log "Chunk ${attempt} FAILED (exit ${last_ec}) after ${try} JVM try(s). consecutive_failures=${failures}/${MAX_CONSECUTIVE_FAILURES}"
+    if [[ $last_ec -eq 137 ]]; then
       log "Hint: exit 137 = SIGKILL (often native OOM). Try EPISODES=5 ROUNDS=25 or fewer concurrent Java processes."
     fi
     if (( failures >= MAX_CONSECUTIVE_FAILURES )); then
-      log "Aborting: too many consecutive failures."
+      log "Aborting: too many consecutive hard failures."
       exit 1
     fi
-    log "Sleeping ${RETRY_SLEEP_SEC}s before retry..."
+    log "Sleeping ${RETRY_SLEEP_SEC}s before next chunk..."
     sleep "$RETRY_SLEEP_SEC"
   fi
 done
 
-log "Overnight train finished (${ok_chunks} chunks). Use ${MODEL} (copy over GTP path in the morning if desired)."
+log "Overnight train finished (${ok_chunks} chunks, ${startup_crashes} startup crashes). Use ${MODEL}."
 exit 0

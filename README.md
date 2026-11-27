@@ -178,7 +178,7 @@ cp models/model_size_9_layers_3_trained.storch models/model_size_9_layers_3.stor
 | Symptom | Meaning | What to do |
 |---------|---------|------------|
 | `exit 137` | SIGKILL (often native memory) | Lower `EPISODES` / `ROUNDS`; close other JVMs; keep chunked restarts |
-| `SIGSEGV` / exit 134 in `libjnitorch` | Known flaky native crash (often *after* a successful save) | Script treats `train chunk done` as success; otherwise retries |
+| `SIGSEGV` / exit 134 / Abort trap 6 | Known flaky LibTorch crash (often at JVM *startup*) | Script quiet-retries up to `STARTUP_RETRIES` (default 8) before counting a hard failure |
 | Log stops after banner, no `Attempt … OK/FAILED` | Job/sleep killed the shell before it could log | Use Terminal + `caffeinate`; check `logs/train-overnight.pid` |
 | No `episode N/M` lines | Old fat jar or hung process | `sbt assembly` then restart script |
 
