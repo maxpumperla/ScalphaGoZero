@@ -249,16 +249,8 @@ The last piece needed to run your own AlphaGo Zero is to create a simulation bet
 instances. The simulation stores experience data and lets your agents learn from it, so they
 become better players over time.
 
-## Contribute
+## Contributing
 
-ScalphaGoZero can be improved in many ways, here are a few examples:
-
-- Experience collectors still assemble full-episode batches in memory, which won't work for large experiments.
-This should be refactored into an iterator that only provides you with the next batch
-needed for training.
-- Test coverage can be vastly improved. The basics are covered, but there are potentially many
-edge cases still missing.
-- Running a larger experiment and storing the weights somewhere freely accessible to users
-would be beneficial to get started and see reasonable results from the start.
-- Building a demo with a user interface would be nice. Agents could be wrapped in an HTTP server,
-for instance, and connect against a web interface so humans can play their bots.   
+Ideas and planned improvements live in
+[GitHub Issues](https://github.com/maxpumperla/ScalphaGoZero/issues).
+Pull requests that fix bugs or advance an open issue are welcome.
