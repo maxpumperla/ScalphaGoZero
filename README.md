@@ -35,7 +35,7 @@ sbt "runMain org.deeplearning4j.scalphagozero.app.GenerateStorchCheckpoints"
 
 It is possible to build a fat executable jar that can be used as a GTP client for Go front ends like [Sabaki](https://sabaki.yichuanshen.de/). First run `sbt assembly` to build the fat jar. The engine can be run as
 ```
-java -jar target/scala-3.6.4/ScalphaGoZero-assembly-1.1.0.jar gtp
+java -jar target/scala-3.6.4/ScalphaGoZero-assembly-1.1.1.jar gtp
 ```
 However, you should use the gtpClient.bat (on Windows) when configuring Sabaki.
 Go to *Engines | Manage Engines* in the top menu, then add a ScalphaGoZero engine as shown here.
@@ -64,7 +64,7 @@ sbt "runMain org.deeplearning4j.scalphagozero.app.ScalphaGoZero benchmark --conf
 sbt "runMain org.deeplearning4j.scalphagozero.app.ScalphaGoZero benchmark --config B"
 ```
 
-Results append to [`performance/benchmark-results.csv`](performance/benchmark-results.csv). Historical 2020 GPU timings remain in [`performance/performance-results.csv`](performance/performance-results.csv) for reference only (different hardware/stack).
+Results append to [`performance/benchmark-results.csv`](performance/benchmark-results.csv). Side-by-side interpretation: [`performance/COMPARISON.md`](performance/COMPARISON.md). Historical 2020 GPU timings remain in [`performance/performance-results.csv`](performance/performance-results.csv) for reference only (different hardware/stack).
 
 | Config | Board | Blocks | MCTS rounds | Episodes | Eval games |
 |--------|------:|-------:|------------:|---------:|-----------:|
@@ -75,18 +75,20 @@ Results append to [`performance/benchmark-results.csv`](performance/benchmark-re
 Optional overrides: `--backend storch`, `--rounds`, `--episodes`, `--batch`, `--eval-games`, `--eval-rounds`, `--seed`, `--model`.  
 Env: `SCALPHAGO_ML_BACKEND` (default `storch`).
 
-### ML backends (Phase 5–6)
+**Smoke snapshot (same Mac aarch64 CPU):** Phase 0 DL4J baseline ~26 s/episode → **1.1.x Storch ~0.2–1.3 s/episode** (~20–100×). Strength on smoke (n=2) is noisy; use config A for a 10-game proxy. See COMPARISON.md.
+
+### ML backends
 
 Agents/GTP talk to [`PolicyValueModel`](src/main/scala/org/deeplearning4j/scalphagozero/ml/PolicyValueModel.scala).
 The default (and only) runtime backend is **Storch** (`*.storch` checkpoints under `models/`).
 DL4J was removed from the classpath after a Storch-first spike; see [`docs/ml-backend-decision.md`](docs/ml-backend-decision.md).
 
-### AGZ fidelity (1.1.0)
+### AGZ fidelity (1.1.1)
 
 MCTS uses network-value leaves by default, Dirichlet noise + temperature on self-play, and a tanh value head in [-1, 1].
-See the pass/fail matrix in [`docs/agz-fidelity.md`](docs/agz-fidelity.md).
+Legacy MC leaf eval remains behind `useMcPlayout=true`. See [`docs/agz-fidelity.md`](docs/agz-fidelity.md).
 
-### Dependencies (Phase 5–6)
+### Dependencies (1.1.1)
 
 | Component | Version | Notes |
 |-----------|---------|-------|

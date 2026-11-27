@@ -16,7 +16,7 @@ import scala.util.Random
 object ScalphaGoEngine {
   val DEBUG = false
   val NAME = "ScalphaGoZero"
-  val VERSION = "1.1.0"
+  val VERSION = "1.1.1"
   val DEFAULT_SIZE = 5
 
   private val ROUNDS_PER_MOVE = 100

@@ -7,3 +7,6 @@ date,configName,ScalphaGoVersion,gitSha,scalaVersion,nd4jVersion,OS,CPU,GPU,numC
 2026-11-26,"smoke","1.0.1","a80e761","3.6.4","0.7.6-1.5.12","Mac OS X aarch64","aarch64","none/cpu",14,8192,5,2,2,5,2,2.63,0.13,1.31,0.13,2.76,614,2,0,2,0.0000,"phase6-storch-migration;backend=Storch;quiet-selfplay"
 2026-11-26,"smoke","1.0.1","f0adee5","3.6.4","0.7.6-1.5.12","Mac OS X aarch64","aarch64","none/cpu",14,8192,5,2,2,5,2,0.66,0.12,0.33,0.12,0.78,170,2,1,1,0.5000,"phase7-agz-fidelity;backend=Storch;quiet-selfplay"
 2026-11-26,"smoke","1.1.0","47dd88f","3.6.4","0.7.6-1.5.12","Mac OS X aarch64","aarch64","none/cpu",14,8192,5,2,2,5,2,0.45,0.09,0.22,0.09,0.54,158,2,1,1,0.5000,"phase8-eye-early-exit;backend=Storch;quiet-selfplay"
+2026-11-26,"smoke","1.1.1","d1daf52","3.6.4","0.7.6-1.5.12","Mac OS X aarch64","aarch64","none/cpu",14,8192,5,2,2,5,2,0.59,0.13,0.29,0.13,0.72,166,2,1,1,0.5000,"phase9-release-1.1.1;backend=Storch;quiet-selfplay"
+2026-11-26,"A","1.1.1","d1daf52","3.6.4","0.7.6-1.5.12","Mac OS X aarch64","aarch64","none/cpu",14,8192,5,2,5,50,20,34.97,1.07,1.75,0.27,36.04,381,10,5,5,0.5000,"phase9-release-1.1.1;backend=Storch;quiet-selfplay"
+2026-11-26,"B","1.1.1","d1daf52","3.6.4","0.7.6-1.5.12","Mac OS X aarch64","aarch64","none/cpu",14,8192,5,2,5,100,50,27.78,0.36,0.56,0.04,28.14,416,10,0,10,0.0000,"phase9-release-1.1.1;backend=Storch;quiet-selfplay"

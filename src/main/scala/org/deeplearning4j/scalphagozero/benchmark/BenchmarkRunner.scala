@@ -87,7 +87,7 @@ class BenchmarkRunner(config: BenchmarkConfig) {
       challengerWins = strength.challengerWins,
       opponentWins = strength.opponentWins,
       strengthWinRate = strength.winRate,
-      notes = s"phase8-eye-early-exit;backend=$backend;quiet-selfplay"
+      notes = s"phase9-release-1.1.1;backend=$backend;quiet-selfplay"
     )
 
     BenchmarkResult.appendCsv(result)
@@ -126,12 +126,12 @@ class BenchmarkRunner(config: BenchmarkConfig) {
 }
 
 object BenchmarkRunner {
-  val ProjectVersion = "1.1.0"
+  val ProjectVersion = "1.1.1"
   /** Must match `scalaVersion` in build.sbt (not util.Properties — that reports the 2.13 stdlib under Scala 3). */
   val ScalaVersion = "3.6.4"
   /** Must match `storchVersion` in build.sbt (Maven Central storch_core line). */
   val StorchVersion = "0.7.6-1.5.12"
-  @deprecated("Use StorchVersion", "1.1.0")
+  @deprecated("Use StorchVersion", "1.1.1")
   val Nd4jVersion = StorchVersion
 
   def gitSha: String =

@@ -1,6 +1,6 @@
 organization := "org.deeplearning4j"
 name := "ScalphaGoZero"
-version := "1.1.0"
+version := "1.1.1"
 description := "An independent implementation of DeepMind's AlphaGoZero in Scala (PolicyValueModel; Storch default backend)"
 licenses += "Apache License, Version 2.0" -> url("http://www.apache.org/licenses/LICENSE-2.0.txt")
 
