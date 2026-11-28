@@ -4,7 +4,7 @@
 # Defaults are intentionally modest so each chunk finishes and checkpoints often:
 #   10 episodes × 50 MCTS, batch 5, 6 hours → models/model_size_9_layers_3_trained.storch
 #
-# Clean restart (wipe polluted _trained, consistent high MCTS — see README):
+# Clean restart (wipe polluted _trained, consistent high MCTS — see docs/overnight-training.md):
 #   cp models/model_size_9_layers_3.storch models/model_size_9_layers_3_trained.storch
 #   DURATION_HOURS=8 EPISODES=5 ROUNDS=100 BATCH=5 ./trainOvernight.sh
 #

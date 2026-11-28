@@ -98,10 +98,10 @@ import org.typelevel.scalacoptions.ScalacOptions
 Test / tpolecatExcludeOptions += ScalacOptions.warnNonUnitStatement
 
 pomExtra :=
-  <url>https://github.com/barrybecker4/ScalphaGoZero</url>
+  <url>https://github.com/maxpumperla/ScalphaGoZero</url>
     <scm>
-      <url>git@github.com:barrybecker4/ScalphaGoZero.git</url>
-      <connection>scm:git:git@github.com:barrybecker4/ScalphaGoZero.git</connection>
+      <url>git@github.com:maxpumperla/ScalphaGoZero.git</url>
+      <connection>scm:git:git@github.com:maxpumperla/ScalphaGoZero.git</connection>
     </scm>
     <developers>
       <developer>

@@ -34,7 +34,7 @@ Release cut after modernization Phases 0–8 (throughput harness, tests, deps, S
 - **Storch / LibTorch** is the only ML backend (`PolicyValueModel`); DL4J/ND4J removed from the main classpath.
 - **Scala 3.6.4** (required for `storch_core` TASTy).
 - **AGZ-aligned MCTS:** network-value leaves by default, Dirichlet + temperature on self-play, tanh value ∈ [-1, 1], legal Pass in visit selection. See [`docs/agz-fidelity.md`](docs/agz-fidelity.md).
-- **Eye fill:** orthogonal-first early-exit in `doesMoveFillEye` ([#39](https://github.com/barrybecker4/ScalphaGoZero/issues/39)).
+- **Eye fill:** orthogonal-first early-exit in `doesMoveFillEye` ([#39](https://github.com/maxpumperla/ScalphaGoZero/issues/39)).
 - **Benchmarks:** non-interactive smoke / A / B harness; results in [`performance/benchmark-results.csv`](performance/benchmark-results.csv).
 
 ## 1.1.0 — 2026-11-26

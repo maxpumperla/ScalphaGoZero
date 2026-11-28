@@ -1,4 +1,4 @@
-# ScalphaGoZero [![CI](https://github.com/barrybecker4/ScalphaGoZero/actions/workflows/ci.yml/badge.svg)](https://github.com/barrybecker4/ScalphaGoZero/actions/workflows/ci.yml)
+# ScalphaGoZero [![CI](https://github.com/maxpumperla/ScalphaGoZero/actions/workflows/ci.yml/badge.svg)](https://github.com/maxpumperla/ScalphaGoZero/actions/workflows/ci.yml)
 
 ScalphaGoZero is an independent implementation of DeepMind's AlphaGo Zero in Scala.
 The neural net is a Dual ResNet policy/value model on [Storch](https://storch.dev/) (LibTorch),
@@ -13,7 +13,7 @@ This project is a Scala port of the AlphaGo Zero module found in
 
 ## Getting started
 
-To run after cloning, do
+**Prerequisite:** Temurin / OpenJDK **21** (JDK 25+ has been seen to SIGSEGV mid-`genmove` with LibTorch).
 
 ```bash
 cd ScalphaGoZero
@@ -21,9 +21,8 @@ sbt run
 ```
 
 [This application](src/main/scala/org/deeplearning4j/scalphagozero/app/ScalphaGoZero.scala)
-will set up two opponents, simulate some specified number of games between them using the
-AlphaGo Zero methodology and train one of the opponents with the experience data
-gained from the games. You can also accumulate training experience in a saved model and use that model later.
+sets up two opponents, simulates games with AlphaGo Zero methodology, and trains one opponent
+from the experience. You can also accumulate training in a saved model and reuse it later.
 
 Regenerate checked-in Dual-ResNet checkpoints (5×5 and 9×9) with:
 
@@ -64,15 +63,10 @@ For Sabaki, point the engine at the wrapper script for your OS (not a raw `java 
    - **Initial directory / working directory:** the project root  
      (e.g. `/Users/<user>/projects/ScalphaGoZero`) so relative `models/` paths resolve.
    - **Arguments (optional):** `--layers 3` for 9×9, `--rounds 50` for faster moves.
-3. Prefer **Temurin / OpenJDK 21**. `gtpClient.sh` auto-picks
+3. Prefer Temurin 21. `gtpClient.sh` auto-picks
    `/Library/Java/JavaVirtualMachines/temurin-21.jdk/...` when present.
-   JDK 25+ has been seen to **SIGSEGV mid-`genmove`** (Sabaki: “failed to generate a move”).
 4. Prefer **one** engine vs human on 9×9 first (two engine instances each load a Dual-ResNet).
-5. GTP loads `models/model_size_9_layers_3_trained.storch` when that file exists (overnight output);
-   otherwise `models/model_size_9_layers_3.storch`. Check Sabaki’s console for
-   `[ScalphaGoEngine] loading …` so you know which weights are live.
-   Optional explicit copy still works:
-   `cp models/model_size_9_layers_3_trained.storch models/model_size_9_layers_3.storch`
+5. GTP prefers a `*_trained.storch` checkpoint when present; otherwise the shipped `models/model_size_*_layers_*.storch`. Check Sabaki’s console for `[ScalphaGoEngine] loading …`.
 
 #### Windows
 
@@ -81,17 +75,17 @@ For Sabaki, point the engine at the wrapper script for your OS (not a raw `java 
      (e.g. `C:\Users\you\projects\ScalphaGoZero\gtpClient.bat`)
    - **Initial directory / working directory:** the project root  
      (e.g. `C:\Users\you\projects\ScalphaGoZero`).
-2. Ensure `java` is on your PATH.
+2. Ensure a JDK 21 `java` is on your PATH.
 
-![add ScalphaGoZero engine to Sabaki](images/sabaki_manage_engines.PNG)
+![add ScalphaGoZero engine to Sabaki](images/sabaki_manage_engines.png)
 
 Then **File → New**. For Black, White, or both, select the ScalphaGoZero engine you added. The engine loads a checkpoint from `models/` for the chosen board size (5×5: `models/model_size_5_layers_2.storch`; 9×9: `models/model_size_9_layers_3.storch`).
 
-![Sabaki play with ScalphaGoZero engine](images/sabaki_gtp_game.PNG)
+![Sabaki play with ScalphaGoZero engine](images/sabaki_gtp_game.png)
 
 While the engine runs, information and errors go to `output.log` in the working directory.
 
-### Benchmarks (Phase 0 baseline)
+### Benchmarks
 
 Use the non-interactive benchmark harness to measure training throughput and a small-board strength proxy against the frozen 5×5 checkpoint in `models/`.
 
@@ -112,113 +106,29 @@ Results append to [`performance/benchmark-results.csv`](performance/benchmark-re
 | A      | 5     | 2      | 50          | 20       | 10         |
 | B      | 5     | 2      | 100         | 50       | 10         |
 
-Optional overrides: `--backend storch`, `--rounds`, `--episodes`, `--batch`, `--eval-games`, `--eval-rounds`, `--seed`, `--model`.  
-Env: `SCALPHAGO_ML_BACKEND` (default `storch`).
+Optional overrides: `--rounds`, `--episodes`, `--batch`, `--eval-games`, `--eval-rounds`, `--seed`, `--model`.  
+Env: `SCALPHAGO_ML_BACKEND` (only `storch` is supported).
 
-**Smoke snapshot (same Mac aarch64 CPU):** Phase 0 DL4J baseline ~26 s/episode → **1.2.0 Storch ~0.2–1.3 s/episode** (~20–100×). Strength on smoke (n=2) is noisy; use config A for a 10-game proxy. See COMPARISON.md.
+**Smoke snapshot (same Mac aarch64 CPU):** Phase 0 DL4J baseline ~26 s/episode → Storch ~0.2–1.3 s/episode (~20–100×). Strength on smoke (n=2) is noisy; use config A for a 10-game proxy. See COMPARISON.md.
 
-### Overnight 9×9 training (`trainOvernight.sh`)
+### Overnight 9×9 training
 
-Self-play runs in **small chunks**, each in a **fresh JVM**, so LibTorch/JavaCPP native memory (`nopointergc`) cannot grow into a SIGKILL that wipes the whole night. The shipped 9×9 checkpoint is left alone; training writes `models/model_size_9_layers_3_trained.storch`. Within a chunk, weights are checkpointed after every training batch.
-
-**Do not use** interactive `sbt run` Demo or a single huge `benchmark` job for this — those keep one JVM forever and often die with exit **137** (SIGKILL) or a LibTorch **SIGSEGV**.
-
-#### Setup (once)
-
-```bash
-cd /path/to/ScalphaGoZero
-sbt assembly          # fat jar makes each chunk much faster to start
-chmod +x trainOvernight.sh
-```
-
-#### Clean restart (recommended after weak / polluted runs)
-
-Do **not** keep training a `_trained` file that was filled with low-MCTS smoke chunks (5/25 sims). Wipe it and copy from the shipped random seed, then train at a **consistent** MCTS depth:
-
-```bash
-sbt assembly
-mkdir -p models/archive
-mv -f models/model_size_9_layers_3_trained.storch \
-  "models/archive/model_size_9_layers_3_trained-$(date +%Y%m%d-%H%M).storch" 2>/dev/null || true
-cp models/model_size_9_layers_3.storch models/model_size_9_layers_3_trained.storch
-
-# Prefer Temurin 21 for LibTorch stability (script also auto-picks it when present).
-export JAVA_HOME=/Library/Java/JavaVirtualMachines/temurin-21.jdk/Contents/Home
-
-# Full night: consistent 100 MCTS — do not drop ROUNDS for "smoke" into this same file.
-DURATION_HOURS=8 EPISODES=5 ROUNDS=100 BATCH=5 ./trainOvernight.sh
-```
-
-Short sanity check (same MCTS depth, short wall clock — still do not mix lower `ROUNDS` into the eval weights):
-
-```bash
-DURATION_SECS=600 EPISODES=5 ROUNDS=100 BATCH=5 ./trainOvernight.sh
-```
-
-Watch progress:
-
-```bash
-tail -f logs/train-overnight-$(date +%Y%m%d).log
-```
-
-You should see `episode N/5`, then `checkpoint saved after episode …`, then `Chunk K OK`. Restart Sabaki afterward so GTP reloads `_trained`.
-
-#### Full overnight (default: 6h, 10 episodes × 50 MCTS per chunk)
-
-```bash
-# Script auto-wraps with macOS caffeinate to reduce sleep kills.
-./trainOvernight.sh
-```
-
-Env overrides: `DURATION_HOURS` (or `DURATION_SECS` for short tests), `EPISODES`, `ROUNDS`, `BATCH`, `MODEL`, `SEED_MODEL`, `MAX_CONSECUTIVE_FAILURES`.  
-Logs: `logs/train-overnight-YYYYMMDD.log`. PID file: `logs/train-overnight.pid`.
-
-One-shot chunk without the loop (useful for debugging):
-
-```bash
-sbt "runMain org.deeplearning4j.scalphagozero.app.ScalphaGoZero train --episodes 2 --rounds 10 --batch 2"
-# or, after assembly:
-java -Xmx16G -Dorg.bytedeco.javacpp.nopointergc=true \
-  -Dorg.bytedeco.javacpp.maxbytes=8G -Dorg.bytedeco.javacpp.maxphysicalbytes=24G \
-  --enable-native-access=ALL-UNNAMED \
-  -jar target/scala-3.6.4/ScalphaGoZero-assembly-1.2.0.jar \
-  train --episodes 5 --rounds 25 --batch 5
-```
-
-#### Morning: use the trained weights in Sabaki/GTP
-
-GTP prefers `model_size_<size>_layers_<n>_trained.storch` when present (overnight output),
-so Sabaki should pick up new weights after a restart with no copy step. Confirm in the console:
-`[ScalphaGoEngine] loading models/model_size_9_layers_3_trained.storch`.
-
-To pin the shipped name instead:
-
-```bash
-cp models/model_size_9_layers_3.storch models/model_size_9_layers_3.storch.bak
-cp models/model_size_9_layers_3_trained.storch models/model_size_9_layers_3.storch
-```
-
-#### Failure cheat-sheet
-
-| Symptom | Meaning | What to do |
-|---------|---------|------------|
-| `exit 137` | SIGKILL (often native memory) | Lower `EPISODES` / `ROUNDS`; close other JVMs; keep chunked restarts |
-| `SIGSEGV` / exit 134 / Abort trap 6 | Known flaky LibTorch crash (often at JVM *startup*) | Script quiet-retries up to `STARTUP_RETRIES` (default 8) before counting a hard failure |
-| Log stops after banner, no `Attempt … OK/FAILED` | Job/sleep killed the shell before it could log | Use Terminal + `caffeinate`; check `logs/train-overnight.pid` |
-| No `episode N/M` lines | Old fat jar or hung process | `sbt assembly` then restart script |
+Chunked self-play via `trainOvernight.sh` (fresh JVM per chunk) writes
+`models/model_size_9_layers_3_trained.storch`. Setup, clean restart, env overrides, and failure
+cheat-sheet: [`docs/overnight-training.md`](docs/overnight-training.md).
 
 ### ML backends
 
 Agents/GTP talk to [`PolicyValueModel`](src/main/scala/org/deeplearning4j/scalphagozero/ml/PolicyValueModel.scala).
-The default (and only) runtime backend is **Storch** (`*.storch` checkpoints under `models/`).
+The only runtime backend is **Storch** (`*.storch` checkpoints under `models/`).
 DL4J was removed from the classpath after a Storch-first spike; see [`docs/ml-backend-decision.md`](docs/ml-backend-decision.md).
 
-### AGZ fidelity (1.2.0)
+### AGZ fidelity
 
 MCTS uses network-value leaves by default, Dirichlet noise + temperature on self-play, and a tanh value head in [-1, 1].
 Legacy MC leaf eval remains behind `useMcPlayout=true`. See [`docs/agz-fidelity.md`](docs/agz-fidelity.md).
 
-### Dependencies (1.2.0)
+### Dependencies
 
 | Component | Version | Notes |
 |-----------|---------|-------|
@@ -228,47 +138,35 @@ Legacy MC leaf eval remains behind `useMcPlayout=true`. See [`docs/agz-fidelity.
 | sbt | 1.11.7 | |
 | Logback | 1.2.13 | |
 
+Project version is **1.2.0** (`build.sbt`).
+
 ## Core Concepts
 
-Quite a few concepts are needed to build an AlphaGoZero system, ScalphaGoZero is intended
-as a software developer friendly approach with clean abstractions to help users get 
-started. Many of the concepts used here can be reused for other games, only the basics are
-really designed for the game of Go.
+ScalphaGoZero aims for clean abstractions that developers can reuse beyond Go; only the basics are Go-specific.
 
-- Basics: To let a computer play a game you need to code the basics of the game, including 
-what a [Go board](https://github.com/maxpumperla/ScalphaGoZero/blob/master/src/main/scala/org/deeplearning4j/scalphagozero/board/GoBoard.scala),
-a [player](https://github.com/maxpumperla/ScalphaGoZero/blob/master/src/main/scala/org/deeplearning4j/scalphagozero/board/Player.scala),
-a [move](https://github.com/maxpumperla/ScalphaGoZero/blob/master/src/main/scala/org/deeplearning4j/scalphagozero/board/Move.scala) or 
-the current [game state](https://github.com/maxpumperla/ScalphaGoZero/blob/master/src/main/scala/org/deeplearning4j/scalphagozero/board/GameState.scala) is.
-Notably, the [Zobrist hashing technique](https://github.com/maxpumperla/ScalphaGoZero/blob/master/src/main/scala/org/deeplearning4j/scalphagozero/board/ZobristHashing.scala)
-is implemented in the Go board class to speed up computation. 
+- Basics: game primitives — [Go board](src/main/scala/org/deeplearning4j/scalphagozero/board/GoBoard.scala),
+  [player](src/main/scala/org/deeplearning4j/scalphagozero/board/Player.scala),
+  [move](src/main/scala/org/deeplearning4j/scalphagozero/board/Move.scala),
+  [game state](src/main/scala/org/deeplearning4j/scalphagozero/board/GameState.scala) —
+  including [Zobrist hashing](src/main/scala/org/deeplearning4j/scalphagozero/board/ZobristHashing.scala) for speed.
 - [Encoders](src/main/scala/org/deeplearning4j/scalphagozero/encoders/Encoder.scala):
-Game states and moves need to be translated into something a neural network can
-use for training and predictions, namely float tensors (`Array[Float]` NCHW).
-AlphaGo Zero needs a specific [ZeroEncoder](src/main/scala/org/deeplearning4j/scalphagozero/encoders/ZeroEncoder.scala),
-but many other encoders are feasible and can be implemented by the user.
+  Game states and moves become float tensors (`Array[Float]` NCHW).
+  AlphaGo Zero uses [ZeroEncoder](src/main/scala/org/deeplearning4j/scalphagozero/encoders/ZeroEncoder.scala);
+  other encoders can be implemented by the user.
 - [Agents](src/main/scala/org/deeplearning4j/scalphagozero/agents/Agent.scala):
-A Go-playing agent knows how to play a game, by selecting the next move, and handles game state information
-internally. For AlphaGo Zero you need a [ZeroAgent](src/main/scala/org/deeplearning4j/scalphagozero/agents/ZeroAgent.scala),
-but other agents with simpler methodology can also lead to decent results.
+  Select the next move and track game state.
+  AlphaGo Zero needs a [ZeroAgent](src/main/scala/org/deeplearning4j/scalphagozero/agents/ZeroAgent.scala);
+  simpler agents can still play decently.
 - [Models](src/main/scala/org/deeplearning4j/scalphagozero/ml/storch):
-To select a move, agents need machine learning models to predict the value of the current position (value function)
-and how well a next move would probably work (policy function). In AlphaGo Zero both of these
-components are integrated into one deep neural network, with a so called policy and value head.
-The Dual ResNet lives in [`DualResNetNet`](src/main/scala/org/deeplearning4j/scalphagozero/ml/storch/DualResNetNet.scala)
-and is exposed through [`StorchPolicyValueModel`](src/main/scala/org/deeplearning4j/scalphagozero/ml/storch/StorchPolicyValueModel.scala).
+  Policy and value heads in one Dual ResNet —
+  [`DualResNetNet`](src/main/scala/org/deeplearning4j/scalphagozero/ml/storch/DualResNetNet.scala)
+  via [`StorchPolicyValueModel`](src/main/scala/org/deeplearning4j/scalphagozero/ml/storch/StorchPolicyValueModel.scala).
 - [Scoring](src/main/scala/org/deeplearning4j/scalphagozero/scoring):
-To play actual games, agents need the ability to estimate scores at the end of a game to decide
-who won and reinforce the signals leading to victory (and weaken those leading to defeat). This
-includes territory estimation and reporting game results.
+  End-of-game territory and results for reinforcement.
 - [Experience](src/main/scala/org/deeplearning4j/scalphagozero/experience):
-When opponents play many games against each other, they generate game play data, or experience,
-that can be used for training the agents. We use [experience collectors](src/main/scala/org/deeplearning4j/scalphagozero/experience/ExperienceCollector.scala)
-to store this information.
+  Self-play data via [experience collectors](src/main/scala/org/deeplearning4j/scalphagozero/experience/ExperienceCollector.scala).
 - [Simulation](src/main/scala/org/deeplearning4j/scalphagozero/simulation/ZeroSimulator.scala):
-The last piece needed to run your own AlphaGo Zero is to create a simulation between two `ZeroAgent`
-instances. The simulation stores experience data and lets your agents learn from it, so they
-become better players over time.
+  Run two `ZeroAgent`s, store experience, and train so play improves over time.
 
 ## Contributing
 
