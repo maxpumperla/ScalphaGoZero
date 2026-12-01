@@ -3,6 +3,7 @@ package org.deeplearning4j.scalphagozero.app
 import java.nio.file.{Files, Path, StandardCopyOption}
 
 import org.deeplearning4j.scalphagozero.agents.ZeroAgent
+import org.deeplearning4j.scalphagozero.app.config.{TrainConfig, TrainConfigParser}
 import org.deeplearning4j.scalphagozero.encoders.ZeroEncoder
 import org.deeplearning4j.scalphagozero.ml.{MlBackend, PolicyValueModel, PolicyValueModels}
 
@@ -17,19 +18,8 @@ import scala.util.Random
   */
 object TrainRunner {
 
-  final case class Config(
-      boardSize: Int = 9,
-      blocks: Int = 3,
-      roundsPerMove: Int = 50,
-      episodes: Int = 10,
-      batchSize: Int = 5,
-      modelPath: String = "models/model_size_9_layers_3_trained.storch",
-      seedModelPath: String = "models/model_size_9_layers_3.storch",
-      seed: Long = 1L
-  )
-
   def run(args: Array[String]): Unit = {
-    val config = parseArgs(args)
+    val config = TrainConfigParser.parse(args)
     val backend = MlBackend.fromEnvOrDefault
     val encoder = ZeroEncoder(config.boardSize)
     val modelPath = Path.of(config.modelPath)
@@ -83,7 +73,7 @@ object TrainRunner {
     Runtime.getRuntime.halt(0)
   }
 
-  private def loadOrSeed(backend: MlBackend, encoder: ZeroEncoder, config: Config): PolicyValueModel = {
+  private def loadOrSeed(backend: MlBackend, encoder: ZeroEncoder, config: TrainConfig): PolicyValueModel = {
     val modelPath = Path.of(config.modelPath)
     val seedPath = Path.of(config.seedModelPath)
     if (Files.exists(modelPath)) {
@@ -107,41 +97,5 @@ object TrainRunner {
     val tmp = Path.of(modelPath.toString + ".tmp")
     model.save(tmp)
     val _ = Files.move(tmp, modelPath, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-  }
-
-  def parseArgs(args: Array[String]): Config = {
-    var config = Config()
-    var i = 0
-    while (i < args.length) {
-      args(i) match {
-        case "--board-size" =>
-          require(i + 1 < args.length, "--board-size requires a value")
-          config = config.copy(boardSize = args(i + 1).toInt); i += 2
-        case "--blocks" =>
-          require(i + 1 < args.length, "--blocks requires a value")
-          config = config.copy(blocks = args(i + 1).toInt); i += 2
-        case "--rounds" =>
-          require(i + 1 < args.length, "--rounds requires a value")
-          config = config.copy(roundsPerMove = args(i + 1).toInt); i += 2
-        case "--episodes" =>
-          require(i + 1 < args.length, "--episodes requires a value")
-          config = config.copy(episodes = args(i + 1).toInt); i += 2
-        case "--batch" =>
-          require(i + 1 < args.length, "--batch requires a value")
-          config = config.copy(batchSize = args(i + 1).toInt); i += 2
-        case "--model" =>
-          require(i + 1 < args.length, "--model requires a path")
-          config = config.copy(modelPath = args(i + 1)); i += 2
-        case "--seed-model" =>
-          require(i + 1 < args.length, "--seed-model requires a path")
-          config = config.copy(seedModelPath = args(i + 1)); i += 2
-        case "--seed" =>
-          require(i + 1 < args.length, "--seed requires a value")
-          config = config.copy(seed = args(i + 1).toLong); i += 2
-        case other =>
-          throw new IllegalArgumentException(s"Unknown train argument: $other")
-      }
-    }
-    config
   }
 }
