@@ -3,6 +3,7 @@ package org.deeplearning4j.scalphagozero.ml.storch
 import java.io.{DataInputStream, DataOutputStream, FileInputStream, FileOutputStream}
 import java.nio.file.Path
 
+import org.bytedeco.javacpp.PointerScope
 import org.deeplearning4j.scalphagozero.ml.{ PolicyValueModel, Prediction, TrainingBatch }
 import torch.{Default, Float32, Tensor}
 import torch.nn.functional as F
@@ -11,6 +12,10 @@ import torch.optim.Adam
 /**
   * Storch Dual-ResNet policy/value model. Checkpoint format: custom binary `.storch`
   * (state_dict floats + shapes). Not compatible with DL4J `.model` ZIP files.
+  *
+  * With `nopointergc=true`, temporary LibTorch tensors are not freed by the JVM GC.
+  * Each [[predict]] / [[fit]] therefore runs inside a [[PointerScope]] so intermediates
+  * are deallocated after results are copied out (model params are created outside these scopes).
   */
 final class StorchPolicyValueModel private (
     private val net: DualResNetNet,
@@ -21,34 +26,41 @@ final class StorchPolicyValueModel private (
 
   override def predict(state: Array[Float], shape: Array[Int]): Prediction =
     StorchPolicyValueModel.NativeLock.synchronized {
-      net.eval()
-      val x = toTensor(state, shape)
-      val (policyLogits, valueLogits) = net.forward(x)
-      val policy = F.softmax(policyLogits, dim = 1).toArray.map(_.asInstanceOf[Number].doubleValue())
-      val value = torch.tanh(valueLogits).item().asInstanceOf[Number].doubleValue()
-      Prediction(policy, value)
+      val scope = new PointerScope()
+      try {
+        net.eval()
+        val x = toTensor(state, shape)
+        val (policyLogits, valueLogits) = net.forward(x)
+        // Materialize JVM values before scope.close() frees native tensors.
+        val policy = F.softmax(policyLogits, dim = 1).toArray.map(_.asInstanceOf[Number].doubleValue())
+        val value = torch.tanh(valueLogits).item().asInstanceOf[Number].doubleValue()
+        Prediction(policy, value)
+      } finally scope.close()
     }
 
   override def fit(batch: TrainingBatch): Unit =
     StorchPolicyValueModel.NativeLock.synchronized {
-      net.train(true)
-      val n = batch.stateShape(0)
-      val numMoves = batch.policyTarget.length / n
-      val x = toTensor(batch.states, batch.stateShape)
-      val policyTarget = toTensor(batch.policyTarget, Array(n, numMoves))
-      val valueTarget = toTensor(batch.valueTarget, Array(n, 1))
+      val scope = new PointerScope()
+      try {
+        net.train(true)
+        val n = batch.stateShape(0)
+        val numMoves = batch.policyTarget.length / n
+        val x = toTensor(batch.states, batch.stateShape)
+        val policyTarget = toTensor(batch.policyTarget, Array(n, numMoves))
+        val valueTarget = toTensor(batch.valueTarget, Array(n, 1))
 
-      optimizer.zeroGrad()
-      val (policyLogits, valueLogits) = net.forward(x)
-      val logProbs = F.log_softmax(policyLogits, dim = 1)
-      // Soft cross-entropy: -sum(π * log p) / N
-      val policyLoss = -(policyTarget * logProbs).sum() / n.toDouble
-      val valuePred = torch.tanh(valueLogits)
-      val valueLoss = F.mse_loss(valuePred, valueTarget)
-      val loss = policyLoss + valueLoss
-      loss.backward()
-      optimizer.step()
-      ()
+        optimizer.zeroGrad()
+        val (policyLogits, valueLogits) = net.forward(x)
+        val logProbs = F.log_softmax(policyLogits, dim = 1)
+        // Soft cross-entropy: -sum(π * log p) / N
+        val policyLoss = -(policyTarget * logProbs).sum() / n.toDouble
+        val valuePred = torch.tanh(valueLogits)
+        val valueLoss = F.mse_loss(valuePred, valueTarget)
+        val loss = policyLoss + valueLoss
+        loss.backward()
+        optimizer.step()
+        ()
+      } finally scope.close()
     }
 
   override def save(path: Path): Unit = StorchPolicyValueModel.NativeLock.synchronized {

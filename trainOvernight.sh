@@ -4,9 +4,14 @@
 # Defaults are intentionally modest so each chunk finishes and checkpoints often:
 #   10 episodes × 50 MCTS, batch 5, 6 hours → models/model_size_9_layers_3_trained.storch
 #
+# Heap/native caps default low enough to coexist with a busy desktop (was -Xmx16G /
+# maxphysicalbytes=24G, which could grow past 30G RSS and trigger exit-137 jetsam):
+#   JAVA_XMS=512m JAVA_XMX=4G JAVACPP_MAX_BYTES=4G JAVACPP_MAX_PHYSICAL=8G
+# Java: prefers Temurin 21 (even if JAVA_HOME is 25+); override with SCALPHAGO_JAVA=/path/to/java
+#
 # Clean restart (wipe polluted _trained, consistent high MCTS — see docs/overnight-training.md):
 #   cp models/model_size_9_layers_3.storch models/model_size_9_layers_3_trained.storch
-#   DURATION_HOURS=8 EPISODES=5 ROUNDS=100 BATCH=5 ./trainOvernight.sh
+#   DURATION_HOURS=8 EPISODES=5 ROUNDS=100 BATCH=1 ./trainOvernight.sh
 #
 # Do not mix low ROUNDS (5/25) smoke into the same _trained file you evaluate.
 #
@@ -38,17 +43,38 @@ SEED_MODEL="${SEED_MODEL:-models/model_size_9_layers_3.storch}"
 SEED="${SEED:-1}"
 MAX_CONSECUTIVE_FAILURES="${MAX_CONSECUTIVE_FAILURES:-5}"
 RETRY_SLEEP_SEC="${RETRY_SLEEP_SEC:-15}"
+# Longer pause after jetsam (137) so swap can recover before the next chunk.
+OOM_RETRY_SLEEP_SEC="${OOM_RETRY_SLEEP_SEC:-60}"
 # LibTorch often Abort/SIGSEGVs at JVM startup; retry quietly before counting a real failure.
 STARTUP_RETRIES="${STARTUP_RETRIES:-5}"
 STARTUP_RETRY_SLEEP_SEC="${STARTUP_RETRY_SLEEP_SEC:-2}"
 
+# JVM / LibTorch memory — override if you have headroom (e.g. JAVA_XMX=8G JAVACPP_MAX_PHYSICAL=12G).
+JAVA_XMS="${JAVA_XMS:-512m}"
+JAVA_XMX="${JAVA_XMX:-4G}"
+JAVACPP_MAX_BYTES="${JAVACPP_MAX_BYTES:-4G}"
+JAVACPP_MAX_PHYSICAL="${JAVACPP_MAX_PHYSICAL:-8G}"
+
 JAR="target/scala-3.6.4/ScalphaGoZero-assembly-1.2.0.jar"
 OK_SENTINEL="logs/last-train-chunk.ok"
-# Prefer Temurin/OpenJDK 21 when available — JDK 25 has been flakier with LibTorch natives here.
-if [[ -n "${JAVA_HOME:-}" && -x "${JAVA_HOME}/bin/java" ]]; then
+TEMURIN21="/Library/Java/JavaVirtualMachines/temurin-21.jdk/Contents/Home/bin/java"
+
+# Resolve java major version (e.g. 21) from a java binary; empty on failure.
+java_major() {
+  local bin=$1
+  "$bin" -version 2>&1 | head -1 | sed -nE 's/.* version "([0-9]+).*/\1/p'
+}
+
+# Prefer Temurin 21 for LibTorch stability. Explicit SCALPHAGO_JAVA always wins.
+# JAVA_HOME is used only when it is major version 21 (shell JAVA_HOME=25 was skipping Temurin 21).
+if [[ -n "${SCALPHAGO_JAVA:-}" && -x "${SCALPHAGO_JAVA}" ]]; then
+  JAVA_BIN="${SCALPHAGO_JAVA}"
+elif [[ -x "$TEMURIN21" ]]; then
+  JAVA_BIN="$TEMURIN21"
+elif [[ -n "${JAVA_HOME:-}" && -x "${JAVA_HOME}/bin/java" ]] && [[ "$(java_major "${JAVA_HOME}/bin/java")" == "21" ]]; then
   JAVA_BIN="${JAVA_HOME}/bin/java"
-elif [[ -x /Library/Java/JavaVirtualMachines/temurin-21.jdk/Contents/Home/bin/java ]]; then
-  JAVA_BIN="/Library/Java/JavaVirtualMachines/temurin-21.jdk/Contents/Home/bin/java"
+elif [[ -n "${JAVA_HOME:-}" && -x "${JAVA_HOME}/bin/java" ]]; then
+  JAVA_BIN="${JAVA_HOME}/bin/java"
 else
   JAVA_BIN="java"
 fi
@@ -58,10 +84,10 @@ LOG="logs/train-overnight-$(date +%Y%m%d).log"
 PID_FILE="logs/train-overnight.pid"
 
 JAVA_FLAGS=(
-  -Xms4G -Xmx16G
+  -Xms"${JAVA_XMS}" -Xmx"${JAVA_XMX}"
   -Dorg.bytedeco.javacpp.nopointergc=true
-  -Dorg.bytedeco.javacpp.maxbytes=8G
-  -Dorg.bytedeco.javacpp.maxphysicalbytes=24G
+  -Dorg.bytedeco.javacpp.maxbytes="${JAVACPP_MAX_BYTES}"
+  -Dorg.bytedeco.javacpp.maxphysicalbytes="${JAVACPP_MAX_PHYSICAL}"
   -Dlog4j2.statusLoggerLevel=OFF
   --enable-native-access=ALL-UNNAMED
   --add-opens=java.base/java.util=ALL-UNNAMED
@@ -149,7 +175,8 @@ else
   log "Overnight train start: duration=${DURATION_HOURS}h episodes/chunk=${EPISODES} rounds=${ROUNDS} batch=${BATCH} model=${MODEL}"
 fi
 log "Deadline: $(date -r "$deadline" '+%Y-%m-%d %H:%M:%S' 2>/dev/null || date -d "@$deadline" '+%Y-%m-%d %H:%M:%S')"
-log "pid=$$ caffeinated=${SCALPHAGO_CAFFEINATED:-0} java=${JAVA_BIN} startup_retries=${STARTUP_RETRIES}"
+log "pid=$$ caffeinated=${SCALPHAGO_CAFFEINATED:-0} java=${JAVA_BIN} java_major=$(java_major "$JAVA_BIN") startup_retries=${STARTUP_RETRIES}"
+log "jvm: -Xms${JAVA_XMS} -Xmx${JAVA_XMX} javacpp maxbytes=${JAVACPP_MAX_BYTES} maxphysical=${JAVACPP_MAX_PHYSICAL}"
 if [[ -f "$JAR" ]]; then
   log "Using fat jar: $JAR"
 else
@@ -211,15 +238,17 @@ while true; do
   else
     failures=$((failures + 1))
     log "Chunk ${attempt} FAILED (exit ${last_ec}) after ${try} JVM try(s). consecutive_failures=${failures}/${MAX_CONSECUTIVE_FAILURES}"
+    sleep_sec=$RETRY_SLEEP_SEC
     if [[ $last_ec -eq 137 ]]; then
-      log "Hint: exit 137 = SIGKILL (often native OOM). Try EPISODES=5 ROUNDS=25 or fewer concurrent Java processes."
+      sleep_sec=$OOM_RETRY_SLEEP_SEC
+      log "Hint: exit 137 = SIGKILL (often native OOM / jetsam). Lower JAVA_XMX / JAVACPP_MAX_PHYSICAL, use BATCH=1, close IDE/Chrome; sleeping ${sleep_sec}s."
     fi
     if (( failures >= MAX_CONSECUTIVE_FAILURES )); then
       log "Aborting: too many consecutive hard failures."
       exit 1
     fi
-    log "Sleeping ${RETRY_SLEEP_SEC}s before next chunk..."
-    sleep "$RETRY_SLEEP_SEC"
+    log "Sleeping ${sleep_sec}s before next chunk..."
+    sleep "$sleep_sec"
   fi
 done
 
