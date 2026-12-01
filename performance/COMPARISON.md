@@ -44,3 +44,5 @@ No Phase 0 config B baseline exists. Phase 10 skipped a full B rebench (plan: on
 ## 2020 GPU archive (context only)
 
 `performance-results.csv` shows ~145–161 s/episode on 5×5 with 100 MCTS rounds and a GTX 1070 under DL4J 1.0.0-beta — useful history, not a like-for-like delta vs the 2026 Mac CPU smoke harness.
+
+Rows written after GPU batching append `evalBatchSize`, `parallelGames`, and `device` (`cpu` or `cuda`). Those rows are a new series: leaf batching and parallel games change the search, so they are not a continuation of the CPU-only timings above.

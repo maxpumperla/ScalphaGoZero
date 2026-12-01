@@ -2,7 +2,7 @@ package org.deeplearning4j.scalphagozero.agents
 
 import org.deeplearning4j.scalphagozero.board.{ GameState, Move }
 import org.deeplearning4j.scalphagozero.encoders.ZeroEncoder
-import org.deeplearning4j.scalphagozero.ml.PolicyValueModel
+import org.deeplearning4j.scalphagozero.ml.{ PolicyValueModel, Prediction }
 
 /**
   * Creates a MCTS node using the model to calculate priors and default value
@@ -19,6 +19,16 @@ class ZeroTreeNodeCreator(val model: PolicyValueModel, val encoder: ZeroEncoder)
   def createNode(gameState: GameState, move: Option[Move] = None, parent: Option[ZeroTreeNode] = None): ZeroTreeNode = {
     val stateTensor = encoder.encode(gameState)
     val prediction = model.predict(stateTensor, encoder.encodeShape)
+    createNodeFromPrediction(gameState, prediction, move, parent)
+  }
+
+  /** Build a node from a prediction that was already computed. */
+  def createNodeFromPrediction(
+      gameState: GameState,
+      prediction: Prediction,
+      move: Option[Move] = None,
+      parent: Option[ZeroTreeNode] = None
+  ): ZeroTreeNode = {
     val priors = prediction.policy
     if (priors.exists(p => p.isNaN)) {
       throw new IllegalArgumentException("One of the priors was NaN: " + priors.mkString(", "))

@@ -7,6 +7,8 @@ final case class TrainConfig(
     roundsPerMove: Int = 50,
     episodes: Int = 10,
     batchSize: Int = 5,
+    evalBatchSize: Int = 8,
+    parallelGames: Int = 4,
     modelPath: String = "models/model_size_9_layers_3_trained.storch",
     seedModelPath: String = "models/model_size_9_layers_3.storch",
     seed: Long = 1L

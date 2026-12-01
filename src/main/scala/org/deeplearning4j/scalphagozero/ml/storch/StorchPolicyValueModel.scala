@@ -4,8 +4,8 @@ import java.io.{DataInputStream, DataOutputStream, FileInputStream, FileOutputSt
 import java.nio.file.Path
 
 import org.bytedeco.javacpp.PointerScope
-import org.deeplearning4j.scalphagozero.ml.{ PolicyValueModel, Prediction, TrainingBatch }
-import torch.{Default, Float32, Tensor}
+import org.deeplearning4j.scalphagozero.ml.{ ComputeDevice, PolicyValueModel, Prediction, TrainingBatch }
+import torch.{Default, Device, Float32, Tensor}
 import torch.nn.functional as F
 import torch.optim.Adam
 
@@ -19,22 +19,41 @@ import torch.optim.Adam
   */
 final class StorchPolicyValueModel private (
     private val net: DualResNetNet,
-    private val learningRate: Double
+    private val learningRate: Double,
+    val computeDevice: ComputeDevice
 ) extends PolicyValueModel {
+
+  private val torchDevice: Device = computeDevice match {
+    case ComputeDevice.Cpu  => Device.CPU
+    case ComputeDevice.Cuda => Device.CUDA
+  }
 
   private val optimizer = Adam(net.parameters(true), lr = learningRate)
 
+  override def deviceName: String = computeDevice match {
+    case ComputeDevice.Cpu  => "cpu"
+    case ComputeDevice.Cuda => "cuda"
+  }
+
   override def predict(state: Array[Float], shape: Array[Int]): Prediction =
+    predictBatch(state, shape).head
+
+  override def predictBatch(states: Array[Float], shape: Array[Int]): Array[Prediction] =
     StorchPolicyValueModel.NativeLock.synchronized {
       val scope = new PointerScope()
       try {
+        val n = shape(0)
+        require(n > 0, "predictBatch needs at least one row")
         net.eval()
-        val x = toTensor(state, shape)
+        val x = toTensor(states, shape)
         val (policyLogits, valueLogits) = net.forward(x)
+        val numMoves = policyLogits.shape.apply(1).asInstanceOf[Number].intValue()
         // Materialize JVM values before scope.close() frees native tensors.
-        val policy = F.softmax(policyLogits, dim = 1).toArray.map(_.asInstanceOf[Number].doubleValue())
-        val value = torch.tanh(valueLogits).item().asInstanceOf[Number].doubleValue()
-        Prediction(policy, value)
+        val probs = doubles(F.softmax(policyLogits, dim = 1))
+        val values = doubles(torch.tanh(valueLogits))
+        Array.tabulate(n) { i =>
+          Prediction(probs.slice(i * numMoves, (i + 1) * numMoves), values(i))
+        }
       } finally scope.close()
     }
 
@@ -90,18 +109,24 @@ final class StorchPolicyValueModel private (
   /** Expose parameter snapshot for tests. */
   def paramFingerprint(limit: Int = 64): Array[Double] = {
     val params = net.parameters(true).flatMap { t =>
-      t.cpu().flatten().toArray.map {
-        case n: Number => n.doubleValue()
-        case o         => o.toString.toDouble
-      }
+      doubles(t.cpu().flatten())
     }
     params.take(limit).toArray
   }
 
   private def toTensor(data: Array[Float], shape: Array[Int]): Tensor[Float32] = {
-    val t = torch.floatTensor(data.toIndexedSeq)
-    t.reshape(shape.toIndexedSeq*)
+    val t = torch.floatTensor(data.toIndexedSeq).reshape(shape.toIndexedSeq*)
+    computeDevice match {
+      case ComputeDevice.Cpu => t
+      case ComputeDevice.Cuda => t.to(torchDevice).asInstanceOf[Tensor[Float32]]
+    }
   }
+
+  private def doubles(t: Tensor[?]): Array[Double] =
+    t.toArray.map {
+      case n: Number => n.doubleValue()
+      case other     => other.toString.toDouble
+    }
 }
 
 object StorchPolicyValueModel {
@@ -111,14 +136,23 @@ object StorchPolicyValueModel {
   /** LibTorch / JavaCPP is not safe for concurrent Module construction in one JVM. */
   private[storch] val NativeLock = new Object
 
-  def create(blocks: Int, planes: Int, boardSize: Int): PolicyValueModel = NativeLock.synchronized {
+  def create(
+      blocks: Int,
+      planes: Int,
+      boardSize: Int,
+      device: Option[ComputeDevice] = None
+  ): PolicyValueModel = NativeLock.synchronized {
     given Default[Float32] = Default.float32
+    // Resolve the device before the first module walk so CUDA is initialized.
+    val resolved = resolveDevice(device)
     val net = new DualResNetNet(planes, boardSize, blocks)
-    new StorchPolicyValueModel(net, DefaultLr)
+    place(net, resolved)
+    new StorchPolicyValueModel(net, DefaultLr, resolved)
   }
 
-  def load(path: Path): PolicyValueModel = NativeLock.synchronized {
+  def load(path: Path, device: Option[ComputeDevice] = None): PolicyValueModel = NativeLock.synchronized {
     given Default[Float32] = Default.float32
+    val resolved = resolveDevice(device)
     val in = new DataInputStream(new FileInputStream(path.toFile))
     try {
       val magic = in.readUTF()
@@ -141,7 +175,8 @@ object StorchPolicyValueModel {
         i += 1
       }
       net.load_state_dict(loaded.toMap.asInstanceOf[Map[String, Tensor[torch.DType]]])
-      new StorchPolicyValueModel(net, DefaultLr)
+      place(net, resolved)
+      new StorchPolicyValueModel(net, DefaultLr, resolved)
     } finally in.close()
   }
 
@@ -151,5 +186,30 @@ object StorchPolicyValueModel {
       case e: Throwable =>
         System.err.println(s"Storch create failed: ${e.getClass.getSimpleName}: ${e.getMessage}")
         None
+    }
+
+  private def resolveDevice(requested: Option[ComputeDevice]): ComputeDevice = {
+    val cudaOk =
+      try torch.cuda.isAvailable
+      catch { case _: Throwable => false }
+    val resolved = requested match {
+      case Some(ComputeDevice.Cuda) => ComputeDevice.resolve("cuda", cudaOk)
+      case Some(ComputeDevice.Cpu)  => ComputeDevice.Cpu
+      case None                      => ComputeDevice.fromEnvOrDefault(cudaOk)
+    }
+    val name = resolved match {
+      case ComputeDevice.Cpu  => "cpu"
+      case ComputeDevice.Cuda => "cuda"
+    }
+    println(s"device=$name")
+    resolved
+  }
+
+  private def place(net: DualResNetNet, device: ComputeDevice): Unit =
+    device match {
+      // Already on CPU. Module.to(CPU) access-violates in torch_cpu.dll on a later load.
+      case ComputeDevice.Cpu => ()
+      case ComputeDevice.Cuda =>
+        val _ = net.to(Device.CUDA)
     }
 }

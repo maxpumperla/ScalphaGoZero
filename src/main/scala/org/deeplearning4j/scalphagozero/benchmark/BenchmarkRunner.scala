@@ -6,7 +6,7 @@ import java.nio.file.Path
 import org.deeplearning4j.scalphagozero.agents.ZeroAgent
 import org.deeplearning4j.scalphagozero.app.Trainer
 import org.deeplearning4j.scalphagozero.encoders.ZeroEncoder
-import org.deeplearning4j.scalphagozero.ml.{ MlBackend, PolicyValueModel, PolicyValueModels }
+import org.deeplearning4j.scalphagozero.ml.{ InferenceService, MlBackend, PolicyValueModel, PolicyValueModels }
 
 import scala.sys.process._
 import scala.util.Random
@@ -22,20 +22,44 @@ class BenchmarkRunner(config: BenchmarkConfig) {
     println(s"=== ScalphaGoZero benchmark config=${config.name} backend=$backend ===")
     println(
       s"board=${config.boardSize} blocks=${config.residualBlocks} rounds=${config.roundsPerMove} " +
-        s"episodes=${config.episodes} batch=${config.batchSize} evalGames=${config.evalGames}"
+        s"episodes=${config.episodes} batch=${config.batchSize} evalBatch=${config.evalBatchSize} " +
+        s"parallelGames=${config.parallelGames} evalGames=${config.evalGames}"
     )
 
     val encoder = ZeroEncoder(config.boardSize)
     val trainModel = createOrLoadModel(config.residualBlocks, encoder, config.loadPretrained, None)
     val opponentModel = loadFrozenOpponent(encoder)
 
-    val rnd = new Random(config.seed)
-    val blackAgent = ZeroAgent.forSelfPlay(trainModel, encoder, config.roundsPerMove, rand = rnd)
-    val whiteAgent =
-      ZeroAgent.forSelfPlay(trainModel, encoder, config.roundsPerMove, rand = new Random(config.seed + 1))
-
+    val service =
+      if (config.evalBatchSize > 1 || config.parallelGames > 1)
+        Some(new InferenceService(trainModel, config.evalBatchSize, config.parallelGames))
+      else None
     val trainer = Trainer(config.batchSize)
-    val trainStats = trainer.runSimulationsAndTrain(config.episodes, blackAgent, whiteAgent, verbose = false)
+    val trainStats = trainer.runSimulationsAndTrain(
+      config.episodes,
+      makeAgents = { i =>
+        val black = ZeroAgent.forSelfPlay(
+          trainModel,
+          encoder,
+          config.roundsPerMove,
+          rand = new Random(config.seed + 2L * i),
+          evalBatchSize = config.evalBatchSize,
+          inference = service
+        )
+        val white = ZeroAgent.forSelfPlay(
+          trainModel,
+          encoder,
+          config.roundsPerMove,
+          rand = new Random(config.seed + 2L * i + 1),
+          evalBatchSize = config.evalBatchSize,
+          inference = service
+        )
+        (black, white)
+      },
+      parallelGames = config.parallelGames,
+      inference = service,
+      verbose = false
+    )
     println(
       f"training done: sim=${trainStats.simulationTimeMs / 1000.0}%.1fs " +
         f"train=${trainStats.trainingTimeMs / 1000.0}%.1fs " +
@@ -87,7 +111,10 @@ class BenchmarkRunner(config: BenchmarkConfig) {
       challengerWins = strength.challengerWins,
       opponentWins = strength.opponentWins,
       strengthWinRate = strength.winRate,
-      notes = s"phase10-finale-1.2.0;backend=$backend;quiet-selfplay"
+      notes = s"phase10-finale-1.2.0;backend=$backend;quiet-selfplay",
+      evalBatchSize = config.evalBatchSize,
+      parallelGames = config.parallelGames,
+      device = trainModel.deviceName
     )
 
     BenchmarkResult.appendCsv(result)
@@ -164,6 +191,10 @@ object BenchmarkRunner {
           config = config.copy(episodes = args(i + 1).toInt); i += 2
         case "--batch" =>
           config = config.copy(batchSize = args(i + 1).toInt); i += 2
+        case "--eval-batch" =>
+          config = config.copy(evalBatchSize = args(i + 1).toInt); i += 2
+        case "--parallel-games" =>
+          config = config.copy(parallelGames = args(i + 1).toInt); i += 2
         case "--eval-games" =>
           config = config.copy(evalGames = args(i + 1).toInt); i += 2
         case "--eval-rounds" =>

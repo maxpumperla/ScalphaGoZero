@@ -23,6 +23,12 @@ object TrainConfigParser {
         case "--batch" =>
           require(i + 1 < args.length, "--batch requires a value")
           config = config.copy(batchSize = args(i + 1).toInt); i += 2
+        case "--eval-batch" =>
+          require(i + 1 < args.length, "--eval-batch requires a value")
+          config = config.copy(evalBatchSize = args(i + 1).toInt); i += 2
+        case "--parallel-games" =>
+          require(i + 1 < args.length, "--parallel-games requires a value")
+          config = config.copy(parallelGames = args(i + 1).toInt); i += 2
         case "--model" =>
           require(i + 1 < args.length, "--model requires a path")
           config = config.copy(modelPath = args(i + 1)); i += 2

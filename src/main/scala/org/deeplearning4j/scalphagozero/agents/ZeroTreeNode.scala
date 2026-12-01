@@ -61,6 +61,16 @@ class ZeroTreeNode(
     }
   }
 
+  /** Inverse of [[recordVisit]] for the same move and value. */
+  def undoVisit(move: Move, value: Double): Unit = {
+    totalVisitCount -= 1
+    if (branches.contains(move)) {
+      val b = branches(move)
+      val updatedBranch = Branch(b.prior, b.visitCount - 1, b.totalValue - value)
+      branches += (move -> updatedBranch)
+    }
+  }
+
   def expectedValue(move: Move): Double = {
     val branch = branches(move)
     branch.visitCount match {

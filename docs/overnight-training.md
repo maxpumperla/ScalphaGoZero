@@ -1,4 +1,4 @@
-# Overnight 9×9 training (`trainOvernight.sh`)
+# Overnight 9×9 training (`trainOvernight.sh` / `trainOvernight.bat`)
 
 Self-play runs in **small chunks**, each in a **fresh JVM**, so LibTorch/JavaCPP native memory (`nopointergc`) cannot grow into a SIGKILL that wipes the whole night. The shipped 9×9 checkpoint is left alone; training writes `models/model_size_9_layers_3_trained.storch`. Within a chunk, weights are checkpointed after every training batch. `predict` / `fit` use JavaCPP `PointerScope` so temporary tensors are freed each call (without that, RSS climbed ~10 GB per episode and jetsam killed the JVM after `episode N/N`).
 
@@ -73,6 +73,10 @@ java -Xms512m -Xmx4G -Dorg.bytedeco.javacpp.nopointergc=true \
   -jar target/scala-3.6.4/ScalphaGoZero-assembly-1.2.0.jar \
   train --episodes 5 --rounds 25 --batch 1
 ```
+
+## Windows
+
+Use [`trainOvernight.bat`](../trainOvernight.bat) the same way, with `JAVA_HOME` pointed at Temurin 21. Build the jar with `sbt -Dscalphago.cuda=true assembly` when this PC should train on the GPU. The script does not set `SCALPHAGO_DEVICE`, so a CPU jar still runs. Extra env vars: `EVAL_BATCH` (default 8) and `PARALLEL_GAMES` (default 4). Driver, jars, and the smoke commands are in [`gpu.md`](gpu.md).
 
 ## Morning: use the trained weights in Sabaki/GTP
 

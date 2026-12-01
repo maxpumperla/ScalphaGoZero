@@ -23,6 +23,10 @@ class TrainConfigParserTest extends AnyFunSpec {
           "3",
           "--batch",
           "1",
+          "--eval-batch",
+          "4",
+          "--parallel-games",
+          "2",
           "--model",
           "models/custom.storch",
           "--seed-model",
@@ -36,6 +40,8 @@ class TrainConfigParserTest extends AnyFunSpec {
       assert(cfg.roundsPerMove == 25)
       assert(cfg.episodes == 3)
       assert(cfg.batchSize == 1)
+      assert(cfg.evalBatchSize == 4)
+      assert(cfg.parallelGames == 2)
       assert(cfg.modelPath == "models/custom.storch")
       assert(cfg.seedModelPath == "models/seed.storch")
       assert(cfg.seed == 42L)

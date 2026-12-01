@@ -3,9 +3,10 @@ package org.deeplearning4j.scalphagozero.agents
 import org.deeplearning4j.scalphagozero.board.{ GameState, Move }
 import org.deeplearning4j.scalphagozero.encoders.ZeroEncoder
 import org.deeplearning4j.scalphagozero.experience.{ ZeroExperienceBuffer, ZeroExperienceCollector }
-import org.deeplearning4j.scalphagozero.ml.{ PolicyValueModel, TrainingBatch }
+import org.deeplearning4j.scalphagozero.ml.{ InferenceService, PolicyValueModel, Prediction, TrainingBatch }
 import org.deeplearning4j.scalphagozero.util.ObjectSizer
 
+import scala.compiletime.uninitialized
 import scala.util.Random
 import ZeroAgent.{ DEBUG, getMemMB }
 
@@ -37,8 +38,13 @@ class ZeroAgent(
     val temperatureMoves: Int = 0,
     val temperature: Double = 1.0,
     val passOnlyIfNoLegalPlay: Boolean = true,
-    val minPlyBeforePass: Int = 0
+    val minPlyBeforePass: Int = 0,
+    val evalBatchSize: Int = 1,
+    val inference: Option[InferenceService] = None
 ) extends Agent {
+
+  /** Root of the search in progress, visible to tests after a failed batch. */
+  private[agents] var searchRoot: ZeroTreeNode = uninitialized
 
   var collector: ZeroExperienceCollector = new ZeroExperienceCollector()
   private val nodeCreator = new ZeroTreeNodeCreator(model, encoder)
@@ -56,31 +62,21 @@ class ZeroAgent(
       println("---> starting selectedMove with free mem(MB) = " + getMemMB)
       startTime = System.currentTimeMillis()
     }
-    val root = nodeCreator.createNode(gameState)
+    val rootPred = onePrediction(encoder.encode(gameState))
+    val root = nodeCreator.createNodeFromPrediction(gameState, rootPred)
+    searchRoot = root
     if (dirichletEpsilon > 0.0)
       root.applyDirichletNoise(dirichletEpsilon, dirichletAlpha, rand)
 
-    for (_ <- 0 until roundsPerMove) {
-      var node: Option[ZeroTreeNode] = Some(root)
-      var nextMove: Move = selectBranch(node.get)
-      while (node.get.hasChild(nextMove)) {
-        node = node.get.getChild(nextMove)
-        nextMove = selectBranch(node.get)
-      }
-
-      val newState: GameState = node.get.gameState.applyMove(nextMove)
-      val childNode = nodeCreator.createNode(newState, Some(nextMove), node)
-      var move: Option[Move] = Some(nextMove)
-
-      var value =
-        if (useMcPlayout) -mcPlayer.valueFromMCPlayout(childNode)
-        else -childNode.value
-
-      while (node.isDefined && move.isDefined) {
-        node.get.recordVisit(move.get, value)
-        move = node.get.lastMove
-        node = node.get.parent
-        value = -value
+    if (evalBatchSize <= 1) {
+      for (_ <- 0 until roundsPerMove)
+        expandOne(root)
+    } else {
+      var done = 0
+      while (done < roundsPerMove) {
+        val k = math.min(evalBatchSize, roundsPerMove - done)
+        expandBatch(root, k)
+        done += k
       }
     }
 
@@ -121,6 +117,115 @@ class ZeroAgent(
       }
       if (filtered.nonEmpty) filtered
       else pass
+    }
+  }
+
+  private def onePrediction(encoded: Array[Float]): Prediction =
+    inference match {
+      case Some(service) => service.predict(encoded, encoder.encodeShape)
+      case None          => model.predict(encoded, encoder.encodeShape)
+    }
+
+  private def expandOne(root: ZeroTreeNode): Unit = {
+    var node: ZeroTreeNode = root
+    var nextMove: Move = selectBranch(node)
+    while (node.hasChild(nextMove)) {
+      node = node.getChild(nextMove).get
+      nextMove = selectBranch(node)
+    }
+    val newState = node.gameState.applyMove(nextMove)
+    val childNode = nodeCreator.createNodeFromPrediction(
+      newState,
+      onePrediction(encoder.encode(newState)),
+      Some(nextMove),
+      Some(node)
+    )
+    val leafValue = if (useMcPlayout) mcPlayer.valueFromMCPlayout(childNode) else childNode.value
+    backup(node, nextMove, leafValue)
+  }
+
+  private final class PendingLeaf(
+      val node: ZeroTreeNode,
+      val move: Move,
+      val edges: List[(ZeroTreeNode, Move)],
+      val newState: GameState,
+      val encoded: Array[Float]
+  ) {
+    var virtualLoss: Boolean = true
+  }
+
+  private def expandBatch(root: ZeroTreeNode, k: Int): Unit = {
+    val leaves = scala.collection.mutable.ArrayBuffer.empty[PendingLeaf]
+    try {
+      var i = 0
+      while (i < k) {
+        val leaf = walkLeaf(root)
+        leaf.edges.foreach { case (n, m) => n.recordVisit(m, -1.0) }
+        leaves += leaf
+        i += 1
+      }
+      val preds = predictionsFor(leaves.map(_.encoded).toSeq)
+      var j = 0
+      while (j < leaves.size) {
+        val leaf = leaves(j)
+        undoVirtualLoss(leaf)
+        val child = nodeCreator.createNodeFromPrediction(leaf.newState, preds(j), Some(leaf.move), Some(leaf.node))
+        val leafValue = if (useMcPlayout) mcPlayer.valueFromMCPlayout(child) else child.value
+        backup(leaf.node, leaf.move, leafValue)
+        j += 1
+      }
+    } catch {
+      case e: Throwable =>
+        leaves.foreach(undoVirtualLoss)
+        throw e
+    }
+  }
+
+  private def walkLeaf(root: ZeroTreeNode): PendingLeaf = {
+    val edges = scala.collection.mutable.ListBuffer.empty[(ZeroTreeNode, Move)]
+    var node = root
+    var nextMove = selectBranch(node)
+    while (node.hasChild(nextMove)) {
+      edges += ((node, nextMove))
+      node = node.getChild(nextMove).get
+      nextMove = selectBranch(node)
+    }
+    edges += ((node, nextMove))
+    val newState = node.gameState.applyMove(nextMove)
+    new PendingLeaf(node, nextMove, edges.toList, newState, encoder.encode(newState))
+  }
+
+  private def undoVirtualLoss(leaf: PendingLeaf): Unit =
+    if (leaf.virtualLoss) {
+      leaf.edges.foreach { case (n, m) => n.undoVisit(m, -1.0) }
+      leaf.virtualLoss = false
+    }
+
+  private def predictionsFor(encoded: Seq[Array[Float]]): Array[Prediction] = {
+    val shape = encoder.encodeShape
+    inference match {
+      case Some(service) => service.predictAll(encoded.toArray, shape)
+      case None =>
+        val rowLen = encoded.head.length
+        val flat = new Array[Float](rowLen * encoded.size)
+        var offset = 0
+        encoded.foreach { row =>
+          System.arraycopy(row, 0, flat, offset, rowLen)
+          offset += rowLen
+        }
+        model.predictBatch(flat, shape.updated(0, encoded.size))
+    }
+  }
+
+  private def backup(start: ZeroTreeNode, firstMove: Move, leafValue: Double): Unit = {
+    var node: Option[ZeroTreeNode] = Some(start)
+    var move: Option[Move] = Some(firstMove)
+    var value = -leafValue
+    while (node.isDefined && move.isDefined) {
+      node.get.recordVisit(move.get, value)
+      move = node.get.lastMove
+      node = node.get.parent
+      value = -value
     }
   }
 
@@ -254,7 +359,9 @@ object ZeroAgent {
       roundsPerMove: Int,
       rand: Random = new Random(),
       c: Double = 2.0,
-      useMcPlayout: Boolean = false
+      useMcPlayout: Boolean = false,
+      evalBatchSize: Int = 1,
+      inference: Option[InferenceService] = None
   ): ZeroAgent =
     new ZeroAgent(
       model = model,
@@ -263,6 +370,8 @@ object ZeroAgent {
       c = c,
       rand = rand,
       useMcPlayout = useMcPlayout,
+      evalBatchSize = evalBatchSize,
+      inference = inference,
       dirichletEpsilon = 0.25,
       dirichletAlpha = 10.0 / encoder.numMoves,
       temperatureMoves = encoder.boardSize,
@@ -281,7 +390,9 @@ object ZeroAgent {
       roundsPerMove: Int,
       rand: Random = new Random(),
       c: Double = 2.0,
-      useMcPlayout: Boolean = false
+      useMcPlayout: Boolean = false,
+      evalBatchSize: Int = 1,
+      inference: Option[InferenceService] = None
   ): ZeroAgent =
     new ZeroAgent(
       model = model,
@@ -290,6 +401,8 @@ object ZeroAgent {
       c = c,
       rand = rand,
       useMcPlayout = useMcPlayout,
-      passOnlyIfNoLegalPlay = true
+      passOnlyIfNoLegalPlay = true,
+      evalBatchSize = evalBatchSize,
+      inference = inference
     )
 }

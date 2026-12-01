@@ -122,6 +122,7 @@ cheat-sheet: [`docs/overnight-training.md`](docs/overnight-training.md).
 Agents/GTP talk to [`PolicyValueModel`](src/main/scala/org/deeplearning4j/scalphagozero/ml/PolicyValueModel.scala).
 The only runtime backend is **Storch** (`*.storch` checkpoints under `models/`).
 DL4J was removed from the classpath after a Storch-first spike; see [`docs/ml-backend-decision.md`](docs/ml-backend-decision.md).
+CUDA is an opt-in classpath (`sbt -Dscalphago.cuda=true`) on Windows and Linux. Mac stays on the CPU jar. See [`docs/gpu.md`](docs/gpu.md).
 
 ### AGZ fidelity
 

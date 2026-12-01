@@ -39,7 +39,10 @@ final case class BenchmarkResult(
     challengerWins: Int,
     opponentWins: Int,
     strengthWinRate: Double,
-    notes: String
+    notes: String,
+    evalBatchSize: Int = 1,
+    parallelGames: Int = 1,
+    device: String = "cpu"
 )
 
 object BenchmarkResult {
@@ -50,7 +53,8 @@ object BenchmarkResult {
     "date,configName,ScalphaGoVersion,gitSha,scalaVersion,nd4jVersion,OS,CPU,GPU,numCores,maxHeapMB," +
       "boardSize,numResidualBlocks,batchSize,mcPlayoutsPerMove,numEpisodes," +
       "simulationSeconds,trainingSeconds,secondsPerEpisode,secondsTrainingPerBatch,totalSeconds,peakHeapMB," +
-      "strengthGames,challengerWins,opponentWins,strengthWinRate,notes"
+      "strengthGames,challengerWins,opponentWins,strengthWinRate,notes," +
+      "evalBatchSize,parallelGames,device"
 
   def appendCsv(result: BenchmarkResult, path: String = CsvPath): Unit = {
     val file = new File(path)
@@ -97,7 +101,10 @@ object BenchmarkResult {
       r.challengerWins.toString,
       r.opponentWins.toString,
       f"${r.strengthWinRate}%.4f",
-      quote(r.notes)
+      quote(r.notes),
+      r.evalBatchSize.toString,
+      r.parallelGames.toString,
+      quote(r.device)
     ).mkString(",")
 
   private def quote(s: String): String = "\"" + s.replace("\"", "\"\"") + "\""

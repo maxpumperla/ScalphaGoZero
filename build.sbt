@@ -35,21 +35,46 @@ resolvers += "Aliyun Maven" at "https://maven.aliyun.com/repository/public"
 lazy val storchVersion = "0.7.6-1.5.12"
 lazy val pytorchVersion = "2.7.1-1.5.12"
 lazy val openblasTorchVersion = "0.3.30-1.5.12"
+lazy val cudaVersion = "12.9-9.10-1.5.12"
+lazy val hostOs: String = sys.props("os.name").toLowerCase
 lazy val nativeClassifier: String = {
-  val os = sys.props("os.name").toLowerCase
   val arch = sys.props("os.arch").toLowerCase
   val isArm = arch == "aarch64" || arch == "arm64"
-  if (os.contains("mac")) if (isArm) "macosx-arm64" else "macosx-x86_64"
-  else if (os.contains("linux")) if (isArm) "linux-arm64" else "linux-x86_64"
-  else if (os.contains("windows")) "windows-x86_64"
+  if (hostOs.contains("mac")) if (isArm) "macosx-arm64" else "macosx-x86_64"
+  else if (hostOs.contains("linux")) if (isArm) "linux-arm64" else "linux-x86_64"
+  else if (hostOs.contains("windows")) "windows-x86_64"
   else "linux-x86_64"
 }
+// The -gpu jar is a full LibTorch (torch_cpu and torch_cuda). Do not also load the host jar.
+// Mac and default test stay on the host classifier.
+lazy val useCuda: Boolean =
+  sys.props.get("scalphago.cuda").contains("true") && !hostOs.contains("mac")
+lazy val pytorchNative: ModuleID =
+  "org.bytedeco" % "pytorch" % pytorchVersion classifier (
+    if (useCuda) nativeClassifier + "-gpu" else nativeClassifier
+  )
+lazy val cudaNatives: Seq[ModuleID] =
+  if (!useCuda) Seq.empty
+  else {
+    val withHost = Seq(
+      "cuda-redist",
+      "cuda-redist-cublas",
+      "cuda-redist-cudnn",
+      "cuda-redist-cusolver",
+      "cuda-redist-cusparse"
+    ).map(artifact => "org.bytedeco" % artifact % cudaVersion classifier nativeClassifier)
+    Seq(
+      "org.bytedeco" % "cuda" % cudaVersion,
+      "org.bytedeco" % "cuda" % cudaVersion classifier nativeClassifier
+    ) ++ withHost
+  }
 lazy val storch = Seq(
-  "io.github.mullerhai" %% "storch_core" % storchVersion,
+  // storch_core pins the host pytorch classifier. Drop it and add the one selected above.
+  ("io.github.mullerhai" %% "storch_core" % storchVersion).exclude("org.bytedeco", "pytorch"),
   "org.bytedeco" % "pytorch" % pytorchVersion,
-  "org.bytedeco" % "pytorch" % pytorchVersion classifier nativeClassifier,
+  pytorchNative,
   "org.bytedeco" % "openblas" % openblasTorchVersion classifier nativeClassifier
-)
+) ++ cudaNatives
 
 val main = Some("org.deeplearning4j.scalphagozero.app.ScalphaGoZero")
 Compile / run / mainClass := main
@@ -61,6 +86,15 @@ libraryDependencies ++= Seq(
   "org.li-soft.gonector" % "gonector" % "1.1.1",
   "org.scalatest" %% "scalatest" % "3.2.18" % Test
 ) ++ storch
+
+// JavaCPP otherwise extracts the host classifier from its cache and never opens the -gpu jar.
+lazy val cudaLoaderFlags: Seq[String] =
+  if (!useCuda) Seq.empty
+  else
+    Seq(
+      "-Dorg.bytedeco.javacpp.platform.extension=-gpu",
+      "-Dorg.bytedeco.javacpp.cachedir=target/javacpp-cuda"
+    )
 
 lazy val jvmOpenFlags = Seq(
   "--add-opens=java.base/java.util=ALL-UNNAMED",
@@ -79,7 +113,7 @@ Compile / run / javaOptions ++= Seq(
   "-Dorg.bytedeco.javacpp.nopointergc=true",
   "-Dorg.bytedeco.javacpp.maxbytes=8G",
   "-Dorg.bytedeco.javacpp.maxphysicalbytes=24G"
-) ++ jvmOpenFlags
+) ++ jvmOpenFlags ++ cudaLoaderFlags
 
 Test / fork := true
 Test / parallelExecution := false
@@ -87,12 +121,13 @@ Global / concurrentRestrictions += Tags.limit(Tags.Test, 1)
 Test / javaOptions ++= Seq(
   "-Xms512M",
   "-Xmx4G",
-  // Dual-ResNet (256-ch) .storch loads are multi-hundred-MB native; keep headroom for GTP suite.
-  "-Dorg.bytedeco.javacpp.maxbytes=2G",
-  "-Dorg.bytedeco.javacpp.maxphysicalbytes=6G",
+  // CUDA redist plus a few 256-channel nets exceed the CPU suite's 2G native cap and then
+  // JavaCPP corrupts the heap. Give the GPU suite the same native budget as run.
+  if (useCuda) "-Dorg.bytedeco.javacpp.maxbytes=8G" else "-Dorg.bytedeco.javacpp.maxbytes=2G",
+  if (useCuda) "-Dorg.bytedeco.javacpp.maxphysicalbytes=16G" else "-Dorg.bytedeco.javacpp.maxphysicalbytes=6G",
   // Avoid JavaCPP Pointer GC racing LibTorch during long suites (SIGSEGV in libjnitorch).
   "-Dorg.bytedeco.javacpp.nopointergc=true"
-) ++ jvmOpenFlags
+) ++ jvmOpenFlags ++ cudaLoaderFlags
 
 import org.typelevel.scalacoptions.ScalacOptions
 Test / tpolecatExcludeOptions += ScalacOptions.warnNonUnitStatement

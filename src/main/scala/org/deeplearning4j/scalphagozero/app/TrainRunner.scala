@@ -5,7 +5,7 @@ import java.nio.file.{Files, Path, StandardCopyOption}
 import org.deeplearning4j.scalphagozero.agents.ZeroAgent
 import org.deeplearning4j.scalphagozero.app.config.{TrainConfig, TrainConfigParser}
 import org.deeplearning4j.scalphagozero.encoders.ZeroEncoder
-import org.deeplearning4j.scalphagozero.ml.{MlBackend, PolicyValueModel, PolicyValueModels}
+import org.deeplearning4j.scalphagozero.ml.{ InferenceService, MlBackend, PolicyValueModel, PolicyValueModels }
 
 import scala.util.Random
 
@@ -27,21 +27,41 @@ object TrainRunner {
     val model = loadOrSeed(backend, encoder, config)
     println(
       s"=== ScalphaGoZero train board=${config.boardSize} blocks=${config.blocks} " +
-        s"rounds=${config.roundsPerMove} episodes=${config.episodes} batch=${config.batchSize} ==="
+        s"rounds=${config.roundsPerMove} episodes=${config.episodes} batch=${config.batchSize} " +
+        s"evalBatch=${config.evalBatchSize} parallelGames=${config.parallelGames} ==="
     )
     println(s"model=${config.modelPath}")
     System.out.flush()
 
-    val rnd = new Random(config.seed)
-    val blackAgent = ZeroAgent.forSelfPlay(model, encoder, config.roundsPerMove, rand = rnd)
-    val whiteAgent =
-      ZeroAgent.forSelfPlay(model, encoder, config.roundsPerMove, rand = new Random(config.seed + 1))
+    val service =
+      if (config.evalBatchSize > 1 || config.parallelGames > 1)
+        Some(new InferenceService(model, config.evalBatchSize, config.parallelGames))
+      else None
 
     val started = System.currentTimeMillis()
     val stats = Trainer(config.batchSize).runSimulationsAndTrain(
       config.episodes,
-      blackAgent,
-      whiteAgent,
+      makeAgents = { i =>
+        val black = ZeroAgent.forSelfPlay(
+          model,
+          encoder,
+          config.roundsPerMove,
+          rand = new Random(config.seed + 2L * i),
+          evalBatchSize = config.evalBatchSize,
+          inference = service
+        )
+        val white = ZeroAgent.forSelfPlay(
+          model,
+          encoder,
+          config.roundsPerMove,
+          rand = new Random(config.seed + 2L * i + 1),
+          evalBatchSize = config.evalBatchSize,
+          inference = service
+        )
+        (black, white)
+      },
+      parallelGames = config.parallelGames,
+      inference = service,
       verbose = false,
       progress = true,
       afterBatch = { episode =>

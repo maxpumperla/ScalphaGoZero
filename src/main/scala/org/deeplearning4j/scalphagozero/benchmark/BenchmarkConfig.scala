@@ -21,7 +21,9 @@ final case class BenchmarkConfig(
     loadPretrained: Boolean,
     pretrainedModelPath: String,
     /** ML backend name: storch (default) or dl4j (removed from classpath). */
-    mlBackend: String = "storch"
+    mlBackend: String = "storch",
+    evalBatchSize: Int = 8,
+    parallelGames: Int = 4
 )
 
 object BenchmarkConfig {
