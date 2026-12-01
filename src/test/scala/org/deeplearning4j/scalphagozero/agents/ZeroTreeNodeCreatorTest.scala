@@ -1,11 +1,9 @@
 package org.deeplearning4j.scalphagozero.agents
 
-import java.io.File
-import org.deeplearning4j.nn.graph.ComputationGraph
-import org.deeplearning4j.scalphagozero.PATH_PREFIX
 import org.deeplearning4j.scalphagozero.board.Move.Play
 import org.deeplearning4j.scalphagozero.board.{ BlackPlayer, GameState, GoBoard, Move }
 import org.deeplearning4j.scalphagozero.encoders.ZeroEncoder
+import org.deeplearning4j.scalphagozero.integration.IntegrationFixtures
 import org.deeplearning4j.scalphagozero.strip
 import org.scalatest.funspec.AnyFunSpec
 
@@ -13,8 +11,7 @@ class ZeroTreeNodeCreatorTest extends AnyFunSpec {
 
   describe("zeroTreeNode creation") {
 
-    val model: ComputationGraph =
-      ComputationGraph.load(new File(PATH_PREFIX + "model_size_5_layers_2_test.model"), true)
+    val model = IntegrationFixtures.loadTestModel()
     val encoder = new ZeroEncoder(5)
     val creator = new ZeroTreeNodeCreator(model, encoder)
 
@@ -36,7 +33,7 @@ class ZeroTreeNodeCreatorTest extends AnyFunSpec {
       )
       assert(zeroTreeNode.totalVisitCount == 1)
 
-      val validNextMoves = List(
+      val validNextMoves = Set(
         Play(5, 1),
         Play(3, 1),
         Play(5, 5),
@@ -48,7 +45,7 @@ class ZeroTreeNodeCreatorTest extends AnyFunSpec {
         Play(2, 5),
         Play(3, 4)
       )
-      assert(zeroTreeNode.moves == validNextMoves)
+      assert(zeroTreeNode.moves.toSet == validNextMoves)
     }
 
     it("should not have a child move that is not a valid next move") {
@@ -60,7 +57,8 @@ class ZeroTreeNodeCreatorTest extends AnyFunSpec {
       assert(zeroTreeNode.branches.keySet.contains(move))
       assert(zeroTreeNode.expectedValue(move) == 0)
       assert(zeroTreeNode.visitCount(move) == 0)
-      assert(Math.abs(zeroTreeNode.prior(move) - 0.0465302057564) < 0.000001)
+      // Frozen Storch test checkpoint priors (regenerate via GenerateStorchCheckpoints)
+      assert(Math.abs(zeroTreeNode.prior(move) - 0.042170051485300064) < 0.000001)
     }
 
     it("should have expected values after move(2, 5)") {
@@ -68,7 +66,7 @@ class ZeroTreeNodeCreatorTest extends AnyFunSpec {
       assert(zeroTreeNode.branches.keySet.contains(move))
       assert(zeroTreeNode.expectedValue(move) == 0)
       assert(zeroTreeNode.visitCount(move) == 0)
-      assert(Math.abs(zeroTreeNode.prior(move) - 0.04731213673949) < 0.000001)
+      assert(Math.abs(zeroTreeNode.prior(move) - 0.04183817282319069) < 0.000001)
     }
   }
 

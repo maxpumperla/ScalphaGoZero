@@ -1,162 +1,208 @@
 package org.deeplearning4j.scalphagozero.gtp
 
-import java.io.File
+import java.nio.file.Path
 
 import org.deeplearning4j.scalphagozero.agents.ZeroAgent
 import org.deeplearning4j.scalphagozero.board.{ BlackPlayer, GameState, WhitePlayer }
 import org.deeplearning4j.scalphagozero.scoring.GameResult.DEFAULT_KOMI
 import ScalphaGoEngine._
-import org.deeplearning4j.nn.graph.ComputationGraph
 import org.deeplearning4j.scalphagozero.encoders.ZeroEncoder
+import org.deeplearning4j.scalphagozero.ml.{ MlBackend, PolicyValueModel, PolicyValueModels }
 import org.lisoft.gonector.{ GoEngine, Player }
 
+import scala.compiletime.uninitialized
 import scala.util.Random
 
 object ScalphaGoEngine {
   val DEBUG = false
   val NAME = "ScalphaGoZero"
-  val VERSION = "1.0.1"
-  val DEFAULT_SIZE = 5
+  val VERSION = "1.2.0"
+  /** Match Sabaki's common small-board default; GTP `boardsize` still overrides. */
+  val DEFAULT_SIZE = 9
 
-  private val ROUNDS_PER_MOVE = 100
-  private val DEFAULT_NUM_LAYERS = 2
+  val ROUNDS_PER_MOVE = 100
+  /** Default residual-block count when GTP does not pass `--layers` (5×5 checkpoints use 2). */
+  val DEFAULT_NUM_LAYERS = 2
 }
 
 /**
   * Implement Go Text Protocol (GTP) for ScalphaGoZero robot.
-  * See http://www.lysator.liu.se/~gunnar/gtp/
+  * The NN model is loaded from /models as `model_size_<boardSize>_layers_<numLayers>.storch`
+  * (Storch binary). Use [[MlBackend]] / `SCALPHAGO_ML_BACKEND` if a non-default backend is needed.
   *
-  * The NN model will be loaded from the /models directory and is assumed to be in this form:
-  * model_size_<boardSize>_layers_<numLayers>.model
-  * If such a model file does not exist for the specified boardSize and numLayers,
-  * then an IllegalArgumentException will be thrown.
-  *
-  * @param numLayers the number of resNet layers to use in the NN.
-  * @param rnd random number generator to use. Use this if you need reproducible results - like for testing.
   * @author Barry Becker
   */
-case class ScalphaGoEngine(numLayers: Int = DEFAULT_NUM_LAYERS, rnd: Random = new Random()) extends GoEngine {
+case class ScalphaGoEngine(
+    numLayers: Int = DEFAULT_NUM_LAYERS,
+    rnd: Random = new Random(),
+    roundsPerMove: Int = ROUNDS_PER_MOVE,
+    backend: MlBackend = MlBackend.Storch
+) extends GoEngine {
 
   private var boardSize = DEFAULT_SIZE
   private var komi = DEFAULT_KOMI
 
-  private var game: GameState = _
+  private var game: GameState = uninitialized
 
-  private var encoder: ZeroEncoder = _
-  private var model = getModel(numLayers)
+  private var encoder: ZeroEncoder = uninitialized
+  private var model: PolicyValueModel = uninitialized
 
-  // Create two AGZ opponents based on the same model
-  private var blackZeroAgent: ZeroAgent = _
-  private var whiteZeroAgent: ZeroAgent = _
-  resizeBoard(boardSize)
+  private var blackZeroAgent: ZeroAgent = uninitialized
+  private var whiteZeroAgent: ZeroAgent = uninitialized
+  private var modelLoadedForSize: Int = -1
 
-  /** @return name of the robot */
+  // Defer Dual-ResNet load until boardsize/genmove — avoids loading a default 5×5 net
+  // only to throw it away when Sabaki sends a different boardsize.
+  game = GameState.newGame(boardSize)
+
   def getName: String = NAME
 
-  /** @return A string encoding the version number. Must be ASCII only */
   def getVersion: String = VERSION
 
-  /** @return true if this engine is capable of scoring a game. */
   override def canScore = false
 
-  /** @param theKomi The new komi value, any value is allowed.*/
   def setKomi(theKomi: Float): Unit = {
     komi = theKomi
-    println("komi = " + komi)
+    System.err.println("komi = " + komi)
   }
 
-  /**
-    * The Go Text Protocol mandates that this is called at least once before
-    * the first call to newGame(). It should have no effect if called after newGame().
-    * @param size An integer larger in the range [3, 19].
-    * @return true if the board size is supported, false otherwise.
-    */
   def resizeBoard(size: Int): Boolean =
     if (size < 3 || size > 19) {
       false
     } else {
       boardSize = size
       encoder = ZeroEncoder(boardSize)
-      model = getModel(numLayers)
+      // Reload weights only when board size changes — avoids native OOM from repeated .storch loads.
+      if (modelLoadedForSize != boardSize) {
+        model = getModel(numLayers)
+        modelLoadedForSize = boardSize
+      }
 
-      // Create two AGZ opponents based on the same model
-      blackZeroAgent = new ZeroAgent(model, encoder, ROUNDS_PER_MOVE, rand = rnd)
-      whiteZeroAgent = new ZeroAgent(model, encoder, ROUNDS_PER_MOVE, rand = rnd)
+      blackZeroAgent = ZeroAgent.forEval(model, encoder, roundsPerMove, rand = rnd)
+      whiteZeroAgent = ZeroAgent.forEval(model, encoder, roundsPerMove, rand = rnd)
 
-      // without this call to newGame, it is mandatory that "clear_board" be called.
       newGame()
       true
     }
 
-  /**
-    * Starts a new game. The robot should clear its internal state to a new game.
-    */
+  /** Load checkpoint + agents on first play command if GTP skipped boardsize. */
+  private def ensureModelLoaded(): Unit =
+    if (modelLoadedForSize != boardSize) {
+      val ok = resizeBoard(boardSize)
+      require(ok, s"Failed to initialize board size $boardSize")
+    }
+
   def newGame(): Unit =
     game = GameState.newGame(boardSize)
 
-  /**
-    * Add a move to the current game state.
-    * It can be used to initialize the game to a certain point, or to inform the robot of the opponents move.
-    * In either case the robot should update its internal state.
-    *
-    * @param move contains the horizontal and vertical position to add a stone to.
-    * @param player The color of the stone.
-    * @return true if the move was legal, false otherwise.
-    */
   def addMove(move: org.lisoft.gonector.Move, player: Player): Boolean = {
     import org.deeplearning4j.scalphagozero.board
+    ensureModelLoaded()
 
     if (game.nextPlayer == BlackPlayer && player == Player.WHITE ||
         game.nextPlayer == WhitePlayer && player == Player.BLACK) {
       false
     } else {
-      val nextMove: board.Move = move.x match {
-        case -2 => board.Move.Pass
-        case -1 => board.Move.Resign
-        case _  => board.Move.Play(move.y + 1, move.x + 1)
+      try {
+        val nextMove = toBoardMove(move)
+        if (!game.isValidMove(nextMove)) false
+        else {
+          game = game.applyMove(nextMove)
+          true
+        }
+      } catch {
+        case e: Exception =>
+          System.err.println(
+            s"[ScalphaGoEngine] addMove rejected ($move, $player) on ${boardSize}x$boardSize: ${e.getMessage}"
+          )
+          false
       }
-      game = game.applyMove(nextMove)
-      true
     }
   }
 
   /**
-    * Ask the robot for the next move for the specified player.
-    *
-    * @param player The player that a move should be constructed for. Either B or W.
-    * @return The move the robot would like to play.
+    * GTP genmove. Never disguises a rejected play as a clean resignation (#41):
+    * on apply failure, log and fall back to Pass for the side to play; RESIGN only if Pass also fails.
+    * Soft-fails on agent exceptions so Sabaki gets a Pass instead of a dead engine (native SIGSEGV
+    * still kills the JVM — use Temurin 21 via [[gtpClient.sh]]).
     */
   def nextMove(player: Player): org.lisoft.gonector.Move = {
+    ensureModelLoaded()
     assert(game != null, "Game object is not yet initialized.")
-    val selectedMove = player match {
-      case Player.BLACK => blackZeroAgent.selectMove(game)
-      case Player.WHITE => whiteZeroAgent.selectMove(game)
-      case _            => throw new IllegalArgumentException("unexpected player: " + player)
+    if (game.isOver) {
+      System.err.println(
+        s"[ScalphaGoEngine] genmove requested after game over (lastMove=${game.lastMove}); returning RESIGN"
+      )
+      return org.lisoft.gonector.Move.RESIGN
     }
     import org.deeplearning4j.scalphagozero.board
-    val nextMove = selectedMove match {
+    val selectedMove =
+      try {
+        if (player == Player.BLACK) blackZeroAgent.selectMove(game)
+        else if (player == Player.WHITE) whiteZeroAgent.selectMove(game)
+        else throw new IllegalArgumentException("unexpected player: " + player)
+      } catch {
+        case e: Throwable =>
+          System.err.println(
+            s"[ScalphaGoEngine] selectMove failed for $player: ${e.getClass.getSimpleName}: ${e.getMessage}"
+          )
+          e.printStackTrace(System.err)
+          board.Move.Pass
+      }
+    val chosen = selectedMove match {
       case board.Move.Pass    => org.lisoft.gonector.Move.PASS
       case board.Move.Resign  => org.lisoft.gonector.Move.RESIGN
       case board.Move.Play(p) => new org.lisoft.gonector.Move(p.col - 1, p.row - 1)
     }
-    val success = addMove(nextMove, player)
-    if (success) nextMove else org.lisoft.gonector.Move.RESIGN
+    if (addMove(chosen, player)) chosen
+    else {
+      val side = sideToPlayGonector
+      System.err.println(
+        s"[ScalphaGoEngine] rejected genmove play=$chosen for $player " +
+          s"(sideToPlay=$side, lastMove=${game.lastMove}); falling back to Pass"
+      )
+      if (addMove(org.lisoft.gonector.Move.PASS, side)) org.lisoft.gonector.Move.PASS
+      else {
+        System.err.println(
+          s"[ScalphaGoEngine] Pass also rejected for $side; returning RESIGN as last resort"
+        )
+        org.lisoft.gonector.Move.RESIGN
+      }
+    }
   }
 
-  // for debugging
+  private def sideToPlayGonector: Player =
+    if (game.nextPlayer == BlackPlayer) Player.BLACK else Player.WHITE
+
+  private def toBoardMove(move: org.lisoft.gonector.Move): org.deeplearning4j.scalphagozero.board.Move = {
+    import org.deeplearning4j.scalphagozero.board
+    move.x match {
+      case -2 => board.Move.Pass
+      case -1 => board.Move.Resign
+      case _  => board.Move.Play(move.y + 1, move.x + 1)
+    }
+  }
+
   def getGameState: GameState = game
 
-  /**
-    * @return a pre-trained model, or throws IllegalArgumentException if not found.
-    */
-  private def getModel(numLayers: Int): ComputationGraph = {
-    var file: File = null
-    val fileName = s"models/model_size_${boardSize}_layers_$numLayers.model"
-    try {
-      file = new File(fileName)
-    } catch {
-      case e: Exception => throw new IllegalArgumentException("Could not find model file named " + fileName, e)
+  private def getModel(numLayers: Int): PolicyValueModel = {
+    val ext = if (backend == MlBackend.Storch) "storch" else "model"
+    // Prefer overnight-trained weights when present, then the shipped checkpoint.
+    // 9×9 ships as layers_3; 5×5 as layers_2.
+    val layerOrder = (numLayers +: Seq(3, 2, 5, 4).filter(_ != numLayers)).distinct
+    val candidates = layerOrder.flatMap { n =>
+      Seq(
+        Path.of(s"models/model_size_${boardSize}_layers_${n}_trained.$ext"),
+        Path.of(s"models/model_size_${boardSize}_layers_$n.$ext")
+      )
     }
-    ComputationGraph.load(file, true)
+    val path = candidates.find(p => p.toFile.exists()).getOrElse {
+      throw new IllegalArgumentException(
+        s"No checkpoint found for board $boardSize. Tried: " +
+          candidates.map(_.toString).mkString(", ")
+      )
+    }
+    System.err.println(s"[ScalphaGoEngine] loading $path")
+    PolicyValueModels.load(backend, path)
   }
 }

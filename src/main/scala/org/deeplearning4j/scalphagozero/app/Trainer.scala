@@ -1,64 +1,122 @@
 package org.deeplearning4j.scalphagozero.app
 
+import java.util.concurrent.ConcurrentLinkedQueue
+
 import org.deeplearning4j.scalphagozero.agents.ZeroAgent
 import org.deeplearning4j.scalphagozero.experience.ZeroExperienceBuffer
+import org.deeplearning4j.scalphagozero.ml.InferenceService
 import org.deeplearning4j.scalphagozero.simulation.ZeroSimulator
-import Trainer.DEFAULT_BATCH_SIZE
-
 /**
   * Run a bunch of simulations/episodes in batches, and train the model for black using what is learned from self-play.
   * @param batchSize the number of games to run before updating the model with that new knowledge.
   * @author Barry Becker
   * @author Max Pumperla
   */
-case class Trainer(batchSize: Int = DEFAULT_BATCH_SIZE) {
+case class Trainer(batchSize: Int = Trainer.DEFAULT_BATCH_SIZE) {
 
-  /** Play game simulations in batches, and train the black model incrementally after each batch of simulated games. */
-  def runSimulationsAndTrain(episodes: Int, blackAgent: ZeroAgent, whiteAgent: ZeroAgent): Unit = {
-
+  /**
+    * Play game simulations in batches, and train the black model incrementally after each batch.
+    *
+    * @param progress if true (or [[verbose]]), print a one-line heartbeat per episode (flushed)
+    * @param afterBatch called after each successful weight update (e.g. checkpoint save)
+    */
+  def runSimulationsAndTrain(
+      episodes: Int,
+      makeAgents: Int => (ZeroAgent, ZeroAgent),
+      parallelGames: Int = 1,
+      inference: Option[InferenceService] = None,
+      verbose: Boolean = true,
+      progress: Boolean = false,
+      afterBatch: Int => Unit = _ => ()
+  ): TrainingStats = {
+    require(parallelGames > 0, "parallelGames must be positive")
     var simulationTime: Long = 0
     var trainingTime: Long = 0
+    var finished = 0
+    var nextFitAt = batchSize
+    val pending = scala.collection.mutable.ArrayBuffer.empty[(ZeroAgent, ZeroAgent)]
 
-    for (i <- 1 to episodes) {
-      println("episode " + i)
-      val startSim = System.currentTimeMillis()
-      ZeroSimulator.simulateLearningGame(blackAgent, whiteAgent)
-      simulationTime += (System.currentTimeMillis() - startSim)
-
-      if (i % batchSize == 0) {
-        trainingTime += train(blackAgent, whiteAgent)
+    try {
+      var nextGame = 0
+      while (nextGame < episodes) {
+        val wave = math.min(parallelGames, episodes - nextGame)
+        val agents = (0 until wave).map { j =>
+          val index = nextGame + j
+          if (verbose || progress) {
+            println(s"episode ${index + 1}/$episodes")
+            System.out.flush()
+          }
+          makeAgents(index)
+        }
+        val startSim = System.currentTimeMillis()
+        playWave(agents, verbose)
+        simulationTime += System.currentTimeMillis() - startSim
+        pending ++= agents
+        finished += wave
+        nextGame += wave
+        if (finished >= nextFitAt) {
+          trainingTime += fitPending(pending, verbose, afterBatch, finished)
+          nextFitAt = Trainer.nextFitThreshold(finished, batchSize)
+        }
       }
-    }
+      if (pending.nonEmpty)
+        trainingTime += fitPending(pending, verbose, afterBatch, finished)
+    } finally inference.foreach(_.close())
 
-    if (episodes % batchSize != 0) {
-      trainingTime += train(blackAgent, whiteAgent) // train based on those leftover at the end
-    }
-
-    printPerformance(simulationTime, trainingTime, episodes)
+    val stats = TrainingStats(simulationTime, trainingTime, episodes, batchSize)
+    if (verbose) printPerformance(stats)
+    stats
   }
 
-  /** @return time in seconds spent training */
-  private def train(blackAgent: ZeroAgent, whiteAgent: ZeroAgent): Long = {
+  private def playWave(agents: Seq[(ZeroAgent, ZeroAgent)], verbose: Boolean): Unit = {
+    val errors = new ConcurrentLinkedQueue[Throwable]()
+    val threads = agents.map { case (black, white) =>
+      val t = new Thread(() => {
+        try ZeroSimulator.simulateLearningGame(black, white, verbose = verbose)
+        catch { case e: Throwable => val _ = errors.add(e) }
+      })
+      t.start()
+      t
+    }
+    threads.foreach(_.join())
+    if (!errors.isEmpty) {
+      pendingClear(agents)
+      throw errors.peek()
+    }
+  }
+
+  private def pendingClear(agents: Seq[(ZeroAgent, ZeroAgent)]): Unit =
+    agents.foreach { case (black, white) =>
+      black.collector.clearAllBuffers()
+      white.collector.clearAllBuffers()
+    }
+
+  /** @return milliseconds spent in fit, or 0 when there is nothing to learn */
+  private def fitPending(
+      pending: scala.collection.mutable.ArrayBuffer[(ZeroAgent, ZeroAgent)],
+      verbose: Boolean,
+      afterBatch: Int => Unit,
+      finished: Int
+  ): Long = {
     val startTraining = System.currentTimeMillis()
-
-    // ... and collect the joint experience
-    println(">>> Now combining experience from self-play.")
+    val agents = pending.flatMap { case (b, w) => Seq(b, w) }.distinct
+    val collectors = agents.map(_.retrieveAndClearCollector()).filter(_.states.nonEmpty).toList
+    pending.clear()
+    if (collectors.isEmpty) return 0L
+    if (verbose) println(">>> Now combining experience from self-play.")
+    val enc = agents.head.encoder
     val experience = ZeroExperienceBuffer.combineExperience(
-      List(
-        blackAgent.retrieveAndClearCollector(),
-        whiteAgent.retrieveAndClearCollector()
-      )
+      collectors,
+      stateCHWShape = Array(enc.numPlanes, enc.boardSize, enc.boardSize)
     )
-
-    // Use experience data to train one of the agents.
-    println(">>> Now using that experience to train the deep neural net for black.")
-    blackAgent.train(experience)
-
+    if (verbose) println(">>> Now using that experience to train the deep neural net for black.")
+    agents.head.train(experience)
+    afterBatch(finished)
     System.currentTimeMillis() - startTraining
   }
 
   /** Print statistics that can be added to /performance/performance-results.csv */
-  private def printPerformance(simulationTime: Long, trainingTime: Long, numEpisodes: Int): Unit = {
+  private def printPerformance(stats: TrainingStats): Unit = {
     println()
     println("Consider entering the following information on a new row in /performance/performance-results.csv")
 
@@ -67,14 +125,13 @@ case class Trainer(batchSize: Int = DEFAULT_BATCH_SIZE) {
     println("ProcessorArch: " + System.getenv("PROCESSOR_ARCHITECTURE"))
     println("Available processors (cores): " + Runtime.getRuntime.availableProcessors)
     println("Total memory available to JVM (mega-bytes): " + Runtime.getRuntime.totalMemory / 1000000)
-    println("numEpisodes = " + numEpisodes)
-    println("batchSize = " + batchSize)
-    println("Time (in seconds) spent running simulations: " + (simulationTime / 1000).toInt)
-    println("Time (in seconds) spent running training: " + (trainingTime / 1000).toInt)
-    val numBatches = numEpisodes / batchSize
-    println("Time (in seconds) spent running training per batch: " + (trainingTime / (numBatches * 1000)))
-    if (numEpisodes > 0) {
-      println("Average seconds per episode: " + (simulationTime / numEpisodes / 1000).toInt)
+    println("numEpisodes = " + stats.numEpisodes)
+    println("batchSize = " + stats.batchSize)
+    println("Time (in seconds) spent running simulations: " + (stats.simulationTimeMs / 1000).toInt)
+    println("Time (in seconds) spent running training: " + (stats.trainingTimeMs / 1000).toInt)
+    println("Time (in seconds) spent running training per batch: " + stats.secondsTrainingPerBatch)
+    if (stats.numEpisodes > 0) {
+      println("Average seconds per episode: " + stats.secondsPerEpisode.toInt)
     }
     println()
   }
@@ -82,4 +139,8 @@ case class Trainer(batchSize: Int = DEFAULT_BATCH_SIZE) {
 
 object Trainer {
   val DEFAULT_BATCH_SIZE = 5
+
+  /** Smallest multiple of `batchSize` strictly above `finished`. */
+  def nextFitThreshold(finished: Int, batchSize: Int): Int =
+    (finished / batchSize + 1) * batchSize
 }

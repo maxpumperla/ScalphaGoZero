@@ -1,13 +1,11 @@
 package org.deeplearning4j.scalphagozero.app
 
-import java.io.File
+import java.nio.file.Path
 
-import org.deeplearning4j.nn.conf.CacheMode
-import org.deeplearning4j.nn.graph.ComputationGraph
 import org.deeplearning4j.scalphagozero.agents.{ HumanAgent, ZeroAgent }
 import org.deeplearning4j.scalphagozero.encoders.ZeroEncoder
 import org.deeplearning4j.scalphagozero.input.Input
-import org.deeplearning4j.scalphagozero.models.DualResnetModel
+import org.deeplearning4j.scalphagozero.ml.{ MlBackend, PolicyValueModel, PolicyValueModels }
 import org.deeplearning4j.scalphagozero.simulation.ZeroSimulator
 import org.deeplearning4j.scalphagozero.util.ObjectSizer
 
@@ -17,11 +15,6 @@ import scala.util.Random
   * Main demo of the project. Creates two opponents, a black and a white
   * AlphaGoZero agent, that play some number of games against each other. The experience
   * gained from these games is used to train the black agent.
-  *
-  * For a full-blown AGZ system, one would need to continually let opponents
-  * play each other in order to train them until they reach sufficient strength.
-  * This requires massive amounts of time and compute.
-  * The model is updated after a batch of games is played.
   *
   * @author Max Pumperla
   * @author Barry Becker
@@ -33,55 +26,61 @@ class Demo() {
 
   def run(): Unit = {
 
-    // Define board encoder and model
     val size = input.getInteger("What size go board?", 9, 3, 25)
     val numLayers = input.getInteger("How many residual blocks to use?", 5, 1, 40)
     val encoder = ZeroEncoder(size)
     val model = getModel(numLayers, encoder)
     println("The initial size of the model is: " + ObjectSizer.getSizeKB(model))
-    val roundsPerMove = input.getInteger("How many rounds of MC playouts per move?", 100, 1, 1000)
+    val roundsPerMove = input.getInteger("How many MCTS rounds per move?", 100, 1, 1000)
 
-    // Create two AGZ opponents based on the same model
     val rnd = new Random(1)
-    val blackAgent = new ZeroAgent(model, encoder, roundsPerMove, rand = rnd)
-    val whiteAgent = new ZeroAgent(model, encoder, roundsPerMove, rand = rnd)
+    val blackAgent = ZeroAgent.forSelfPlay(model, encoder, roundsPerMove, rand = rnd)
+    val whiteAgent = ZeroAgent.forSelfPlay(model, encoder, roundsPerMove, rand = rnd)
 
-    // Run some simulations...
     val episodes = input.getInteger("How many episodes should we run for?", 5, 0, 3000)
     val batchSize = input.getInteger("What batch size?", 5, 2, 100)
     val trainer = Trainer(batchSize)
-    trainer.runSimulationsAndTrain(episodes, blackAgent, whiteAgent)
+    val _ = trainer.runSimulationsAndTrain(
+      episodes,
+      makeAgents = { _ => (blackAgent, whiteAgent) },
+      parallelGames = 1
+    )
 
     println(">>> Training phase done! You can use black to play as an AI agent now.\n")
     if (episodes > 0)
       optionallySaveModel(blackAgent.model, size, numLayers)
 
+    // Human match: eval settings (no Dirichlet / temperature) + board-scaled komi default.
+    val playAgent = ZeroAgent.forEval(blackAgent.model, encoder, roundsPerMove, rand = rnd)
     val humanAgent = new HumanAgent()
-    val komi = input.getInteger("How much komi for white? 0.5 +", 6, 0, 7)
-    ZeroSimulator.simulateGame(blackAgent, humanAgent, blackAgent.encoder.boardSize, komi + 0.5f)
+    val defaultKomiUnits = if (size <= 9) 0 else 6 // prompt is "0.5 + N" → 0.5 on small boards
+    val komi = input.getInteger("How much komi for white? 0.5 +", defaultKomiUnits, 0, 7)
+    val _ = ZeroSimulator.simulateGame(playAgent, humanAgent, playAgent.encoder.boardSize, komi + 0.5f)
   }
 
-  /** Either a new DualResnetModel or one that has been pre-trained */
-  private def getModel(numLayers: Int, encoder: ZeroEncoder): ComputationGraph = {
+  private def getModel(numLayers: Int, encoder: ZeroEncoder): PolicyValueModel = {
+    val backend = MlBackend.fromEnvOrDefault
     val c: Character =
       input.charQuery("Do you want to load pre-trained model?", Seq('y', 'n'), Some('y'))
     if (c.toString.toUpperCase() == "Y") {
+      val defaultExt = if (backend == MlBackend.Storch) "storch" else "model"
       val fname = input.textQuery(
         "Load from which file?",
-        s"${MODELS_PATH}model_size_${encoder.boardSize}_layers_$numLayers.model"
+        s"${MODELS_PATH}model_size_${encoder.boardSize}_layers_$numLayers.$defaultExt"
       )
-      val graph = ComputationGraph.load(new File(fname), true)
-      graph.setCacheMode(CacheMode.HOST)
-      graph
-    } else DualResnetModel(numLayers, encoder.numPlanes, encoder.boardSize)
+      PolicyValueModels.load(backend, Path.of(fname))
+    } else PolicyValueModels.create(backend, numLayers, encoder.numPlanes, encoder.boardSize)
   }
 
-  private def optionallySaveModel(model: ComputationGraph, size: Int, numLayers: Int): Unit = {
+  private def optionallySaveModel(model: PolicyValueModel, size: Int, numLayers: Int): Unit = {
     val c: Character =
       input.charQuery("Do you want to first save the result of this model?", Seq('y', 'n'), Some('y'))
     if (c.toString.toUpperCase() == "Y") {
-      val fname = input.textQuery("Save to which file?", s"${MODELS_PATH}model_size_${size}_layers_$numLayers.model")
-      model.save(new File(fname))
+      val backend = MlBackend.fromEnvOrDefault
+      val defaultExt = if (backend == MlBackend.Storch) "storch" else "model"
+      val fname =
+        input.textQuery("Save to which file?", s"${MODELS_PATH}model_size_${size}_layers_$numLayers.$defaultExt")
+      model.save(Path.of(fname))
     }
   }
 }

@@ -14,12 +14,11 @@ case class Validator() {
     text match {
       case "P" | "p" => Some(Move.Pass)
       case "R" | "r" => Some(Move.Resign)
-      case s: String =>
+      case s =>
         try getValidPlay(s, size)
         catch {
           case _: Throwable => None
         }
-      case _ => None
     }
 
   private def getValidPlay(s: String, size: Int): Option[Move] = {
@@ -64,7 +63,7 @@ case class Validator() {
 
 object Validator {
   def letterToInt(c: String): Int =
-    "ABCDEFGHIJKLMNOPQRSTUVWXYZ".indexOf(c.substring(0).toUpperCase()) + 1
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZ".indexOf(c.toUpperCase()) + 1
 
   private val INT_REGEX = """(\d+)""".r
 }

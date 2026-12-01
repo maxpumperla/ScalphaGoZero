@@ -5,7 +5,7 @@ object GoBoardBoundsChecker {
   private var map: Map[Int, GoBoardBoundsChecker] = Map()
 
   def get(size: Int): GoBoardBoundsChecker = {
-    if (!map.contains(size)) size
+    if (!map.contains(size))
       map += size -> new GoBoardBoundsChecker(size)
     map(size)
   }

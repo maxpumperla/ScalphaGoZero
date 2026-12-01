@@ -1,40 +1,45 @@
 package org.deeplearning4j.scalphagozero.agents
 
-import org.deeplearning4j.nn.graph.ComputationGraph
 import org.deeplearning4j.scalphagozero.board.{ GameState, Move }
 import org.deeplearning4j.scalphagozero.encoders.ZeroEncoder
-import org.nd4j.linalg.api.ndarray.INDArray
+import org.deeplearning4j.scalphagozero.ml.{ PolicyValueModel, Prediction }
 
 /**
   * Creates a MCTS node using the model to calculate priors and default value
-  * @param model DL4J computation graph suitable for AGZ predictions
+  *
+  * @param model   policy/value network
   * @param encoder ZeroEncoder instance to feed data into the model
   */
-class ZeroTreeNodeCreator(val model: ComputationGraph, val encoder: ZeroEncoder) {
+class ZeroTreeNodeCreator(val model: PolicyValueModel, val encoder: ZeroEncoder) {
 
   /**
     * Create a new ZeroTreeNode from the current game state
     * and use the model predictions to initialize the movePriors.
-    *
-    * @param gameState game state
-    * @param move (optional) the move that got us to this state
-    * @param parent (optional) parent ZeroTreeNode. No parent if root.
-    * @return ZeroTreeNode
     */
   def createNode(gameState: GameState, move: Option[Move] = None, parent: Option[ZeroTreeNode] = None): ZeroTreeNode = {
-    val stateTensor: INDArray = encoder.encode(gameState)
-    val outputs = model.output(stateTensor)
-    val priors = outputs(0).toDoubleVector
+    val stateTensor = encoder.encode(gameState)
+    val prediction = model.predict(stateTensor, encoder.encodeShape)
+    createNodeFromPrediction(gameState, prediction, move, parent)
+  }
+
+  /** Build a node from a prediction that was already computed. */
+  def createNodeFromPrediction(
+      gameState: GameState,
+      prediction: Prediction,
+      move: Option[Move] = None,
+      parent: Option[ZeroTreeNode] = None
+  ): ZeroTreeNode = {
+    val priors = prediction.policy
     if (priors.exists(p => p.isNaN)) {
       throw new IllegalArgumentException("One of the priors was NaN: " + priors.mkString(", "))
     }
-    val value = outputs(1).getDouble(0L, 0L)
+    val value = prediction.value
 
     var movePriors: Map[Move, Double] = Map[Move, Double]()
     for (i <- priors.indices) {
-      val move = encoder.decodeMoveIndex(i)
+      val m = encoder.decodeMoveIndex(i)
       val prior = priors(i)
-      movePriors += (move -> prior)
+      movePriors += (m -> prior)
     }
 
     val newNode = new ZeroTreeNode(gameState, value, movePriors, parent, move)

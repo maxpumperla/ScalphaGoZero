@@ -1,7 +1,7 @@
 package org.deeplearning4j.scalphagozero.encoders
+
 import org.deeplearning4j.scalphagozero.board._
-import org.nd4j.linalg.api.ndarray.INDArray
-import org.nd4j.linalg.factory.Nd4j
+import org.deeplearning4j.scalphagozero.ml.Tensors
 
 /**
   * AlphaGo Zero Go board encoder, an eleven-plane encoder structured as follows:
@@ -21,20 +21,20 @@ final class ZeroEncoder(boardSize: Int) extends Encoder(boardSize, 11) {
   val numMoves: Int = numberOfPoints + 1
 
   /**
-    * Encode the current game state as board tensor
-    *
-    * @param gameState GameState instance
-    * @return Board tensor representation of the game state
+    * Encode the current game state as board tensor (batched NCHW floats).
     */
-  override def encode(gameState: GameState): INDArray = {
-
-    val tensor = Nd4j.zeros(this.shape: _*)
-
+  override def encode(gameState: GameState): Array[Float] = {
+    val channels = numPlanes
+    val data = new Array[Float](Tensors.product(encodeShape))
     val nextPlayer: Player = gameState.nextPlayer
-    nextPlayer match {
-      case WhitePlayer => tensor.putSlice(8, Nd4j.ones(boardSize, boardSize));
-      case BlackPlayer => tensor.putSlice(9, Nd4j.ones(boardSize, boardSize));
+
+    val komiPlane = nextPlayer match {
+      case WhitePlayer => 8
+      case BlackPlayer => 9
     }
+    for (row <- 0 until boardSize; col <- 0 until boardSize)
+      Tensors.setNCHW(data, 1f, komiPlane, row, col, channels, boardSize, boardSize)
+
     for (row <- 0 until boardSize) {
       for (col <- 0 until boardSize) {
         val p = Point(row + 1, col + 1)
@@ -43,18 +43,16 @@ final class ZeroEncoder(boardSize: Int) extends Encoder(boardSize, 11) {
         goString match {
           case None =>
             if (gameState.doesMoveViolateKo(nextPlayer, Move.Play(p)))
-              tensor.put(Array(10, row, col), Nd4j.scalar(1))
+              Tensors.setNCHW(data, 1f, 10, row, col, channels, boardSize, boardSize)
           case Some(string) =>
             var libertyPlane = Math.min(4, string.numLiberties) - 1
             if (string.player == nextPlayer)
               libertyPlane += 4
-            tensor.put(Array(libertyPlane, row, col), Nd4j.scalar(1))
+            Tensors.setNCHW(data, 1f, libertyPlane, row, col, channels, boardSize, boardSize)
         }
       }
     }
-    val shape = tensor.shape()
-    val batchTensor = tensor.reshape(1, shape(0), shape(1), shape(2))
-    batchTensor
+    data
   }
 
   override def encodeMove(move: Move): Int =

@@ -61,7 +61,15 @@ final case class GameResult(
 
 object GameResult {
 
+  /** Default for 19×19-style games / GTP. Prefer [[recommendedKomi]] for self-play. */
   val DEFAULT_KOMI = 6.5f
+
+  /**
+    * Komi scaled for board size. 6.5 on 5×5 makes empty Pass–Pass a free win for White and
+    * collapses self-play; half-point komi keeps scoring fair on small boards.
+    */
+  def recommendedKomi(boardSize: Int): Float =
+    if (boardSize <= 9) 0.5f else DEFAULT_KOMI
 
   /**
     * Compute the game result from the current state.
