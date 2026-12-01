@@ -108,12 +108,12 @@ class GameStateTest extends AnyFunSpec {
       // ooo..
       // x.xo.
       var board = GoBoard(5)
-      board = board.placeStone(BlackPlayer, Point(1, 1))
-      board = board.placeStone(BlackPlayer, Point(1, 3))
-      board = board.placeStone(WhitePlayer, Point(2, 1))
-      board = board.placeStone(WhitePlayer, Point(2, 2))
-      board = board.placeStone(WhitePlayer, Point(2, 3))
-      board = board.placeStone(WhitePlayer, Point(1, 4))
+      board = GoRules.placeStone(board, BlackPlayer, Point(1, 1))
+      board = GoRules.placeStone(board, BlackPlayer, Point(1, 3))
+      board = GoRules.placeStone(board, WhitePlayer, Point(2, 1))
+      board = GoRules.placeStone(board, WhitePlayer, Point(2, 2))
+      board = GoRules.placeStone(board, WhitePlayer, Point(2, 3))
+      board = GoRules.placeStone(board, WhitePlayer, Point(1, 4))
       val game = GameState(board, BlackPlayer)
       assert(!game.isValidMove(Play(1, 2)))
     }
@@ -121,9 +121,9 @@ class GameStateTest extends AnyFunSpec {
     it("rejects filling a true eye") {
       var board = GoBoard(5)
       // White eye at (5,1): stones at (4,1) and (5,2)
-      board = board.placeStone(WhitePlayer, Point(4, 1))
-      board = board.placeStone(WhitePlayer, Point(5, 2))
-      board = board.placeStone(WhitePlayer, Point(4, 2))
+      board = GoRules.placeStone(board, WhitePlayer, Point(4, 1))
+      board = GoRules.placeStone(board, WhitePlayer, Point(5, 2))
+      board = GoRules.placeStone(board, WhitePlayer, Point(4, 2))
       val game = GameState(board, WhitePlayer)
       assert(game.doesMoveFillEye(WhitePlayer, Play(5, 1)))
       assert(!game.isValidMove(Play(5, 1)))

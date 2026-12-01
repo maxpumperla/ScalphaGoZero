@@ -217,7 +217,7 @@ class ZeroEncoderTest extends AnyFunSpec {
       val whiteToPlay = encoder.encode(state)
       assert(Tensors.getNCHW(whiteToPlay, 3, 2, 2, 11, 5, 5) == 1.0f)
 
-      val board = GoBoard(5).placeStone(BlackPlayer, Point(3, 3))
+      val board = GoRules.placeStone(GoBoard(5), BlackPlayer, Point(3, 3))
       val blackToPlay = GameState(board, BlackPlayer)
       val tensor = encoder.encode(blackToPlay)
       assert(Tensors.getNCHW(tensor, 7, 2, 2, 11, 5, 5) == 1.0f)
@@ -227,8 +227,8 @@ class ZeroEncoderTest extends AnyFunSpec {
     it("puts a 1-liberty opponent stone into plane 0") {
       val encoder = ZeroEncoder(5)
       var board = GoBoard(5)
-      board = board.placeStone(WhitePlayer, Point(1, 1))
-      board = board.placeStone(BlackPlayer, Point(1, 2))
+      board = GoRules.placeStone(board, WhitePlayer, Point(1, 1))
+      board = GoRules.placeStone(board, BlackPlayer, Point(1, 2))
       val state = GameState(board, BlackPlayer)
       val tensor = encoder.encode(state)
       assert(Tensors.getNCHW(tensor, 0, 0, 0, 11, 5, 5) == 1.0f)

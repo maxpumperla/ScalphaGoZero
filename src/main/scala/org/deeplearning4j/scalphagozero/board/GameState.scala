@@ -37,7 +37,7 @@ case class GameState(
   def applyMove(move: Move): GameState = {
     val nextBoard: GoBoard =
       move match {
-        case Move.Play(point)        => board.placeStone(nextPlayer, point)
+        case Move.Play(point)        => GoRules.placeStone(board, nextPlayer, point)
         case Move.Pass | Move.Resign => board
       }
 
@@ -49,15 +49,15 @@ case class GameState(
   def isMoveSelfCapture(player: Player, move: Move): Boolean =
     move match {
       case Move.Pass | Move.Resign => false
-      case Move.Play(point)        => board.isSelfCapture(player, point)
+      case Move.Play(point)        => GoRules.isSelfCapture(board, player, point)
     }
 
   /** @return true if the move would take back a ko that was just taken. That is not allowed */
   def doesMoveViolateKo(player: Player, move: Move): Boolean = {
     var nextBoard = board
     move match {
-      case Move.Play(point) if board.willCapture(player, point) =>
-        nextBoard = nextBoard.placeStone(player, point)
+      case Move.Play(point) if GoRules.willCapture(board, player, point) =>
+        nextBoard = GoRules.placeStone(nextBoard, player, point)
         val nextSituation = player -> nextBoard.zobristHash
         allPreviousStates.contains(nextSituation)
       case _ => false
@@ -68,7 +68,7 @@ case class GameState(
   def doesMoveFillEye(player: Player, move: Move): Boolean =
     move match {
       case Move.Pass | Move.Resign => false
-      case Move.Play(point)        => board.doesMoveFillEye(player, point)
+      case Move.Play(point)        => GoRules.doesMoveFillEye(board, player, point)
     }
 
   def isValidMove(move: Move): Boolean =
