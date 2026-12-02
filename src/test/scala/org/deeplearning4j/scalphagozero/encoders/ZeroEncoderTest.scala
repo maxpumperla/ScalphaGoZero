@@ -253,6 +253,31 @@ class ZeroEncoderTest extends AnyFunSpec {
       assert(encoder.decodeMoveIndex(0) == Play(1, 1))
       assert(encoder.decodeMoveIndex(80) == Play(9, 9))
     }
+
+    it("encodes empty 13x13 with correct shape and pass index") {
+      val encoder = ZeroEncoder(13)
+      val tensor = encoder.encode(GameState.newGame(13))
+      assert(encoder.numMoves == 170)
+      assert(encoder.encodeShape.sameElements(Array(1, 11, 13, 13)))
+      assert(tensor.length == 1 * 11 * 13 * 13)
+      assert(encoder.encodeMove(Move.Pass) == 169)
+      assert(encoder.decodeMoveIndex(169) == Move.Pass)
+      assert(encoder.decodeMoveIndex(0) == Play(1, 1))
+      assert(encoder.decodeMoveIndex(12) == Play(1, 13))
+      assert(encoder.decodeMoveIndex(168) == Play(13, 13))
+      assert(encoder.encodeMove(Play(1, 1)) == 0)
+      assert(encoder.encodeMove(Play(13, 13)) == 168)
+    }
+
+    it("rejects out-of-range move indices") {
+      val encoder = ZeroEncoder(5)
+      intercept[IllegalArgumentException] {
+        encoder.decodeMoveIndex(-1)
+      }
+      intercept[IllegalArgumentException] {
+        encoder.decodeMoveIndex(encoder.numMoves)
+      }
+    }
   }
 
   describe("Ko plane") {
