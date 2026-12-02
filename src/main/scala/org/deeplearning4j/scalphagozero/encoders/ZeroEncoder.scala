@@ -62,7 +62,8 @@ final class ZeroEncoder(boardSize: Int) extends Encoder(boardSize, 11) {
       case _                => throw new IllegalArgumentException("Cannot encode resign move")
     }
 
-  override def decodeMoveIndex(index: Int): Move =
+  override def decodeMoveIndex(index: Int): Move = {
+    require(index >= 0 && index <= numberOfPoints, s"move index $index out of range [0, $numberOfPoints]")
     if (index == numberOfPoints) {
       Move.Pass
     } else {
@@ -70,6 +71,7 @@ final class ZeroEncoder(boardSize: Int) extends Encoder(boardSize, 11) {
       val col = index % boardSize
       Move.Play(Point(row + 1, col + 1))
     }
+  }
 }
 
 object ZeroEncoder {

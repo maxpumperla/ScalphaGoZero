@@ -117,6 +117,12 @@ Chunked self-play via `trainOvernight.sh` (fresh JVM per chunk) writes
 `models/model_size_9_layers_3_trained.storch`. Setup, clean restart, env overrides, and failure
 cheat-sheet: [`docs/overnight-training.md`](docs/overnight-training.md).
 
+Measure `_trained` vs the seed checkpoint (default 20 games @ 50 MCTS, stdout win rate):
+
+```bash
+sbt "runMain org.deeplearning4j.scalphagozero.app.ScalphaGoZero eval"
+```
+
 ### ML backends
 
 Agents/GTP talk to [`PolicyValueModel`](src/main/scala/org/deeplearning4j/scalphagozero/ml/PolicyValueModel.scala).
@@ -174,3 +180,5 @@ ScalphaGoZero aims for clean abstractions that developers can reuse beyond Go; o
 Ideas and planned improvements live in
 [GitHub Issues](https://github.com/maxpumperla/ScalphaGoZero/issues).
 Pull requests that fix bugs or advance an open issue are welcome.
+
+How to run unit and integration tests locally: [`docs/testing.md`](docs/testing.md).

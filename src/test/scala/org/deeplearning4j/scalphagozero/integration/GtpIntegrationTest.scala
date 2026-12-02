@@ -91,5 +91,34 @@ class GtpIntegrationTest extends AnyFunSpec {
       assert(shared.getVersion.nonEmpty)
       assert(!shared.canScore)
     }
+
+    it("boardsize mid-session resets to a fresh empty board") {
+      shared.resizeBoard(5)
+      shared.newGame()
+      assert(shared.addMove(new Move(2, 2), Player.BLACK))
+      assert(shared.getGameState.board.getPlayer(
+          org.deeplearning4j.scalphagozero.board.Point(3, 3)
+        ).isDefined)
+      assert(shared.resizeBoard(5))
+      val after = shared.getGameState
+      assert(!after.isOver)
+      assert(after.nextPlayer == BlackPlayer)
+      assert(after.board.getPlayer(org.deeplearning4j.scalphagozero.board.Point(3, 3)).isEmpty)
+      val mv = shared.nextMove(Player.BLACK)
+      assert(mv != null)
+      assert(mv != Move.RESIGN)
+    }
+
+    it("genmove after double Pass returns RESIGN") {
+      shared.resizeBoard(5)
+      shared.newGame()
+      assert(shared.addMove(Move.PASS, Player.BLACK))
+      assert(shared.addMove(Move.PASS, Player.WHITE))
+      assert(shared.getGameState.isOver)
+      val before = shared.getGameState
+      val mv = shared.nextMove(Player.BLACK)
+      assert(mv == Move.RESIGN)
+      assert(shared.getGameState eq before)
+    }
   }
 }

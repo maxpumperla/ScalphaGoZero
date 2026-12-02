@@ -115,6 +115,8 @@ Compile / run / javaOptions ++= Seq(
   "-Dorg.bytedeco.javacpp.maxphysicalbytes=24G"
 ) ++ jvmOpenFlags ++ cudaLoaderFlags
 
+// Soft coverage only — no coverageMinimum / failOnMinimum (see docs/testing.md).
+
 Test / fork := true
 Test / parallelExecution := false
 Global / concurrentRestrictions += Tags.limit(Tags.Test, 1)
@@ -128,6 +130,30 @@ Test / javaOptions ++= Seq(
   // Avoid JavaCPP Pointer GC racing LibTorch during long suites (SIGSEGV in libjnitorch).
   "-Dorg.bytedeco.javacpp.nopointergc=true"
 ) ++ jvmOpenFlags ++ cudaLoaderFlags
+
+// GitHub Actions Linux aborts in DualResNet/LibTorch init with
+// "malloc(): unaligned tcache chunk detected", then sbt hangs on the dead fork.
+// Skip suites that construct/load Storch models unless SCALPHAGO_NATIVE_TESTS=true.
+lazy val ciSkipNativeTests: Boolean =
+  sys.env.contains("CI") && !sys.env.get("SCALPHAGO_NATIVE_TESTS").contains("true")
+lazy val nativeTestNameHints: Seq[String] = Seq(
+  ".integration.",
+  "Storch",
+  "PolicyValueModelsTest",
+  "ScalphaGoEngineTest",
+  "ZeroAgentTest",
+  "ZeroTreeNodeCreatorTest",
+  "ZeroSimulationTest",
+  "MonteCarloPlayerTest",
+  "AgzFidelityTest"
+)
+Test / testOptions ++= {
+  if (!ciSkipNativeTests) Seq.empty
+  else
+    Seq(Tests.Filter { name =>
+      !nativeTestNameHints.exists(h => name.contains(h))
+    })
+}
 
 import org.typelevel.scalacoptions.ScalacOptions
 Test / tpolecatExcludeOptions += ScalacOptions.warnNonUnitStatement

@@ -91,6 +91,15 @@ cp models/model_size_9_layers_3.storch models/model_size_9_layers_3.storch.bak
 cp models/model_size_9_layers_3_trained.storch models/model_size_9_layers_3.storch
 ```
 
+## Morning: measure strength
+
+Compare frozen `_trained` to the Nov 28 seed without guessing from Sabaki. Defaults: 20 games, 50 MCTS; ~50% win rate ≈ same strength as the seed.
+
+```bash
+sbt "runMain org.deeplearning4j.scalphagozero.app.ScalphaGoZero eval"
+# optional: --games 40 --rounds 100 --challenger PATH --opponent PATH
+```
+
 ## Failure cheat-sheet
 
 | Symptom | Meaning | What to do |

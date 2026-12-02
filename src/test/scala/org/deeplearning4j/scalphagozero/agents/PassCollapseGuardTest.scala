@@ -64,6 +64,22 @@ class PassCollapseGuardTest extends AnyFunSpec {
       assert(move != Move.Pass, s"must play a stone while legal plays exist, got $move")
       assert(move.isInstanceOf[Move.Play])
     }
+
+    it("forEval still refuses Pass deep into a longer mid-game") {
+      val agent = ZeroAgent.forEval(passHungryModel, encoder, roundsPerMove = 25, rand = new Random(3))
+      var game = GameState.newGame(5)
+      val longer = Seq(
+        Play(1, 1), Play(1, 5), Play(5, 1), Play(5, 5), Play(3, 3),
+        Play(3, 2), Play(2, 3), Play(4, 3), Play(3, 4), Play(2, 2),
+        Play(4, 4), Play(2, 4)
+      )
+      longer.foreach(m => if (!game.isOver && game.isValidMove(m)) game = game.applyMove(m))
+      assert(ZeroAgent.plyCount(game) >= 10, s"expected a deep mid-game, ply=${ZeroAgent.plyCount(game)}")
+      assert(!game.isOver)
+      val move = agent.selectMove(game)
+      assert(move != Move.Pass, s"must play a stone while legal plays exist at ply ${ZeroAgent.plyCount(game)}, got $move")
+      assert(move.isInstanceOf[Move.Play])
+    }
   }
 
   describe("self-play ply gate") {

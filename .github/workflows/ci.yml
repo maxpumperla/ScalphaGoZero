@@ -7,22 +7,52 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # Pin away from ubuntu-latest (26.04); keep a known GHA image.
+    runs-on: ubuntu-24.04
+    # Forked LibTorch aborts can leave sbt wedged on "Unable to read from client".
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up JDK 25
+      - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "25"
+          java-version: "21"
           cache: sbt
 
       - name: Set up sbt
         uses: sbt/setup-sbt@v1
 
-      - name: Run tests
-        run: sbt -batch test
+      # Cold CI runners often get Maven Central 403/429 while bootstrapping sbt itself;
+      # coursier reports that as "not found". Prefer Google's Central mirror for boot.
+      - name: Prefer Maven Central mirror for sbt bootstrap
+        run: |
+          mkdir -p "$HOME/.sbt"
+          cat > "$HOME/.sbt/repositories" <<'EOF'
+          [repositories]
+            local
+            google-maven-central: https://maven-central.storage-download.googleapis.com/maven2/
+            maven-central
+            sbt-maven-releases: https://repo.scala-sbt.org/scalasbt/maven-releases/, bootOnly
+            sbt-maven-snapshots: https://repo.scala-sbt.org/scalasbt/maven-snapshots/, bootOnly
+            typesafe-ivy-releases: https://repo.typesafe.com/typesafe/ivy-releases/, [organization]/[module]/[revision]/[type]s/[artifact](-[classifier]).[ext], bootOnly
+            sbt-ivy-snapshots: https://repo.scala-sbt.org/scalasbt/ivy-snapshots/, [organization]/[module]/[revision]/[type]s/[artifact](-[classifier]).[ext], bootOnly
+          EOF
+
+      # build.sbt skips LibTorch-loading suites when CI=true (DualResNet init aborts on
+      # GHA Linux with glibc "malloc(): unaligned tcache chunk detected"). Set
+      # SCALPHAGO_NATIVE_TESTS=true to force them back on.
+      - name: Run tests with coverage
+        run: sbt -batch coverage test coverageReport
         env:
           # LibTorch / OpenBLAS natives resolve via build.sbt classifier (linux-x86_64 here)
           SBT_OPTS: "-Xmx2G"
+
+      - name: Upload scoverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: scoverage-report
+          path: target/scala-*/scoverage-report/
+          if-no-files-found: ignore
