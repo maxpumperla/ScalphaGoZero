@@ -44,6 +44,15 @@ final class StorchPolicyValueModel private (
       try {
         val n = shape(0)
         require(n > 0, "predictBatch needs at least one row")
+        require(shape.length == 4, s"expected NCHW rank 4, got ${shape.toSeq}")
+        require(
+          shape(1) == net.planes && shape(2) == net.boardSize && shape(3) == net.boardSize,
+          s"shape ${shape.toSeq} incompatible with planes=${net.planes} boardSize=${net.boardSize}"
+        )
+        require(
+          states.length == shape.product,
+          s"states length ${states.length} != shape product ${shape.product}"
+        )
         net.eval()
         val x = toTensor(states, shape)
         val (policyLogits, valueLogits) = net.forward(x)
@@ -61,9 +70,15 @@ final class StorchPolicyValueModel private (
     StorchPolicyValueModel.NativeLock.synchronized {
       val scope = new PointerScope()
       try {
-        net.train(true)
         val n = batch.stateShape(0)
-        val numMoves = batch.policyTarget.length / n
+        val expectedMoves = net.boardSize * net.boardSize + 1
+        require(
+          batch.policyTarget.length == n * expectedMoves,
+          s"policyTarget length ${batch.policyTarget.length} != $n * $expectedMoves"
+        )
+        require(batch.valueTarget.length == n, s"valueTarget length ${batch.valueTarget.length} != $n")
+        net.train(true)
+        val numMoves = expectedMoves
         val x = toTensor(batch.states, batch.stateShape)
         val policyTarget = toTensor(batch.policyTarget, Array(n, numMoves))
         val valueTarget = toTensor(batch.valueTarget, Array(n, 1))
