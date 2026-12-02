@@ -7,7 +7,12 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # ubuntu-latest is 26.04; LibTorch/JavaCPP aborts there with
+    # "malloc(): unaligned tcache chunk detected" right after device=cpu.
+    runs-on: ubuntu-24.04
+    # Forked native crashes can leave sbt wedged on "Unable to read from client"
+    # with no further output; fail fast instead of burning the runner for hours.
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
 
