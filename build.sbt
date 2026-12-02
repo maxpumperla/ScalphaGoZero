@@ -115,6 +115,8 @@ Compile / run / javaOptions ++= Seq(
   "-Dorg.bytedeco.javacpp.maxphysicalbytes=24G"
 ) ++ jvmOpenFlags ++ cudaLoaderFlags
 
+// Soft coverage only — no coverageMinimum / failOnMinimum (see docs/testing.md).
+
 Test / fork := true
 Test / parallelExecution := false
 Global / concurrentRestrictions += Tags.limit(Tags.Test, 1)

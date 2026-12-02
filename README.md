@@ -180,3 +180,5 @@ ScalphaGoZero aims for clean abstractions that developers can reuse beyond Go; o
 Ideas and planned improvements live in
 [GitHub Issues](https://github.com/maxpumperla/ScalphaGoZero/issues).
 Pull requests that fix bugs or advance an open issue are welcome.
+
+How to run unit and integration tests locally: [`docs/testing.md`](docs/testing.md).
