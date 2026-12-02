@@ -7,12 +7,10 @@ on:
 
 jobs:
   test:
-    # ubuntu-latest is 26.04; LibTorch/JavaCPP aborts there with
-    # "malloc(): unaligned tcache chunk detected" right after device=cpu.
+    # Pin away from ubuntu-latest (26.04); keep a known GHA image.
     runs-on: ubuntu-24.04
-    # Forked native crashes can leave sbt wedged on "Unable to read from client"
-    # with no further output; fail fast instead of burning the runner for hours.
-    timeout-minutes: 25
+    # Forked LibTorch aborts can leave sbt wedged on "Unable to read from client".
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
@@ -42,6 +40,9 @@ jobs:
             sbt-ivy-snapshots: https://repo.scala-sbt.org/scalasbt/ivy-snapshots/, [organization]/[module]/[revision]/[type]s/[artifact](-[classifier]).[ext], bootOnly
           EOF
 
+      # build.sbt skips LibTorch-loading suites when CI=true (DualResNet init aborts on
+      # GHA Linux with glibc "malloc(): unaligned tcache chunk detected"). Set
+      # SCALPHAGO_NATIVE_TESTS=true to force them back on.
       - name: Run tests with coverage
         run: sbt -batch coverage test coverageReport
         env:

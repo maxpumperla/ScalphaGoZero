@@ -10,6 +10,8 @@ Runs the full ScalaTest suite: unit tests under `src/test/scala/...` plus heavie
 
 Prefer **Temurin / OpenJDK 21** locally and in CI. JDK 25+ has been seen to SIGSEGV mid-`genmove` with LibTorch in longer GTP sessions.
 
+**GitHub Actions (Linux):** Dual-ResNet / LibTorch construction currently aborts on GHA runners with glibc `malloc(): unaligned tcache chunk detected`, after which forked `sbt test` hangs. CI therefore skips suites that construct or load Storch models (`CI=true` unless `SCALPHAGO_NATIVE_TESTS=true`). Run the full suite locally on macOS / a known-good Linux host.
+
 ## Single suites
 
 ```bash
