@@ -27,4 +27,31 @@ class TrainerWaveTest extends AnyFunSpec {
       assert(next == 15)
     }
   }
+
+  describe("Trainer leftover flush") {
+    it("fits the mid-batch threshold then flushes remaining episodes at the end") {
+      // Mirrors Trainer.runSimulationsAndTrain with episodes=7, batchSize=5, wave=1:
+      // fit when finished hits 5; leftover pending after episode 7 forces a second fit.
+      val batchSize = 5
+      val episodes = 7
+      var finished = 0
+      var nextFitAt = batchSize
+      var pending = 0
+      val fits = ArrayBuffer.empty[Int]
+      var nextGame = 0
+      while (nextGame < episodes) {
+        val wave = 1
+        pending += wave
+        finished += wave
+        nextGame += wave
+        if (finished >= nextFitAt) {
+          fits += finished
+          pending = 0
+          nextFitAt = Trainer.nextFitThreshold(finished, batchSize)
+        }
+      }
+      if (pending > 0) fits += finished
+      assert(fits.toList == List(5, 7))
+    }
+  }
 }

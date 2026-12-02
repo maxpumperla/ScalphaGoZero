@@ -30,5 +30,12 @@ class BenchmarkConfigTest extends AnyFunSpec {
       assert(cfg.evalGames == 0)
       assert(cfg.roundsPerMove == 50)
     }
+
+    it("rejects unknown flags") {
+      val ex = intercept[IllegalArgumentException] {
+        BenchmarkRunner.parseArgs(Array("--not-a-real-flag", "1"))
+      }
+      assert(ex.getMessage.contains("Unknown benchmark argument"))
+    }
   }
 }
