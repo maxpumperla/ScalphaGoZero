@@ -242,7 +242,7 @@ class ZeroAgent(
     collector.recordDecision(rootStateTensor, visitCounts)
   }
 
-  private def selectValidNextMove(validMoves: Seq[Move], root: ZeroTreeNode, ply: Int): Move =
+  private[agents] def selectValidNextMove(validMoves: Seq[Move], root: ZeroTreeNode, ply: Int): Move =
     if (validMoves.isEmpty) Move.Pass
     else if (ply < temperatureMoves && temperature > 1e-12) {
       val weights = validMoves.map { m =>

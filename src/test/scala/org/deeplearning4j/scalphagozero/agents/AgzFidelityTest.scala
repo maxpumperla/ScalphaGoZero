@@ -26,6 +26,24 @@ class AgzFidelityTest extends AnyFunSpec {
       assert(node.moves.forall(m => node.prior(m) > 0.0))
     }
 
+    it("same seed yields identical mixed priors") {
+      val priors = Map(Play(1, 1) -> 0.7, Play(2, 2) -> 0.2, Play(3, 3) -> 0.1, Move.Pass -> 0.0)
+      val a = new ZeroTreeNode(GameState.newGame(5), 0.0, priors, None, None)
+      val b = new ZeroTreeNode(GameState.newGame(5), 0.0, priors, None, None)
+      a.applyDirichletNoise(0.25, 0.3, new Random(42))
+      b.applyDirichletNoise(0.25, 0.3, new Random(42))
+      assert(a.moves == b.moves)
+      a.moves.foreach(m => assert(math.abs(a.prior(m) - b.prior(m)) < 1e-12, s"prior mismatch at $m"))
+    }
+
+    it("epsilon 0 leaves priors unchanged") {
+      val priors = Map(Play(1, 1) -> 0.7, Play(2, 2) -> 0.2, Play(3, 3) -> 0.1, Move.Pass -> 0.0)
+      val node = new ZeroTreeNode(GameState.newGame(5), 0.0, priors, None, None)
+      val before = node.moves.map(m => m -> node.prior(m)).toMap
+      node.applyDirichletNoise(0.0, 0.3, new Random(42))
+      node.moves.foreach(m => assert(node.prior(m) == before(m)))
+    }
+
     it("sample produces a valid probability vector") {
       val d = Dirichlet.sample(0.3, 8, new Random(7))
       assert(d.length == 8)
