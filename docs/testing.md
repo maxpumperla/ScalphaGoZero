@@ -8,7 +8,7 @@ sbt test
 
 Runs the full ScalaTest suite: unit tests under `src/test/scala/...` plus heavier cases in the `integration/` package. Tests are **forked** and **serial** (`Test / parallelExecution := false`) so LibTorch / JavaCPP natives stay stable.
 
-Prefer **Temurin / OpenJDK 21** locally. CI currently uses JDK 25; JDK 25+ has been seen to SIGSEGV mid-`genmove` with LibTorch in longer GTP sessions.
+Prefer **Temurin / OpenJDK 21** locally and in CI. JDK 25+ has been seen to SIGSEGV mid-`genmove` with LibTorch in longer GTP sessions.
 
 ## Single suites
 
