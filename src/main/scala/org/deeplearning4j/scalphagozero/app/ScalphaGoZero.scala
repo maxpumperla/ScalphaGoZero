@@ -59,8 +59,10 @@ object ScalphaGoZero {
           TrainRunner.run(argv.drop(1))
         case "eval" =>
           EvalRunner.run(argv.drop(1))
+        case "generate" =>
+          GenerationRunner.run(argv.drop(1))
         case other =>
-          System.err.println(s"Unknown mode '$other'. Use no args (demo), 'gtp', 'benchmark', 'train', or 'eval'.")
+          System.err.println(s"Unknown mode '$other'. Use no args (demo), 'gtp', 'benchmark', 'train', 'eval', or 'generate'.")
           sys.exit(1)
       }
   }

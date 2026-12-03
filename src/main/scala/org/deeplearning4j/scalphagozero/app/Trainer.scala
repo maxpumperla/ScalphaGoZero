@@ -3,7 +3,7 @@ package org.deeplearning4j.scalphagozero.app
 import java.util.concurrent.ConcurrentLinkedQueue
 
 import org.deeplearning4j.scalphagozero.agents.ZeroAgent
-import org.deeplearning4j.scalphagozero.experience.ZeroExperienceBuffer
+import org.deeplearning4j.scalphagozero.experience.{ZeroExperienceBuffer, ZeroExperienceCollector}
 import org.deeplearning4j.scalphagozero.ml.InferenceService
 import org.deeplearning4j.scalphagozero.simulation.ZeroSimulator
 /**
@@ -66,6 +66,40 @@ case class Trainer(batchSize: Int = Trainer.DEFAULT_BATCH_SIZE) {
     val stats = TrainingStats(simulationTime, trainingTime, episodes, batchSize)
     if (verbose) printPerformance(stats)
     stats
+  }
+
+  def collectEpisodes(
+      episodes: Int,
+      makeAgents: Int => (ZeroAgent, ZeroAgent),
+      parallelGames: Int,
+      inference: Option[InferenceService],
+      progress: Boolean
+  ): List[ZeroExperienceCollector] = {
+    require(parallelGames > 0, "parallelGames must be positive")
+    val collectors = scala.collection.mutable.ListBuffer.empty[ZeroExperienceCollector]
+    try {
+      var nextGame = 0
+      while (nextGame < episodes) {
+        val wave = math.min(parallelGames, episodes - nextGame)
+        val agents = (0 until wave).map { j =>
+          val index = nextGame + j
+          if (progress) {
+            println(s"episode ${index + 1}/$episodes")
+            System.out.flush()
+          }
+          makeAgents(index)
+        }
+        playWave(agents, verbose = false)
+        agents.foreach { case (black, white) =>
+          val bc = black.retrieveAndClearCollector()
+          val wc = white.retrieveAndClearCollector()
+          if (bc.states.nonEmpty) collectors += bc
+          if (wc.states.nonEmpty) collectors += wc
+        }
+        nextGame += wave
+      }
+    } finally inference.foreach(_.close())
+    collectors.toList
   }
 
   private def playWave(agents: Seq[(ZeroAgent, ZeroAgent)], verbose: Boolean): Unit = {
