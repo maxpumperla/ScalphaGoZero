@@ -70,6 +70,10 @@ final class StorchPolicyValueModel private (
 
   def fitLoss(batch: TrainingBatch): Double =
     StorchPolicyValueModel.NativeLock.synchronized {
+      // Create Adam before any PointerScope. The first touch inside a scope
+      // retains the optimizer, and close() then frees it, so later steps in
+      // the same generation run on a deallocated Adam.
+      val opt = optimizer
       val scope = new PointerScope()
       try {
         val n = batch.stateShape(0)
@@ -83,7 +87,7 @@ final class StorchPolicyValueModel private (
         val x = toTensor(batch.states, batch.stateShape)
         val policyTarget = toTensor(batch.policyTarget, Array(n, expectedMoves))
         val valueTarget = toTensor(batch.valueTarget, Array(n, 1))
-        optimizer.zeroGrad()
+        opt.zeroGrad()
         val (policyLogits, valueLogits) = net.forward(x)
         val logProbs = F.log_softmax(policyLogits, dim = 1)
         val policyLoss = -(policyTarget * logProbs).sum() / n.toDouble
@@ -91,7 +95,7 @@ final class StorchPolicyValueModel private (
         val valueLoss = F.mse_loss(valuePred, valueTarget)
         val loss = policyLoss + valueLoss
         loss.backward()
-        optimizer.step()
+        opt.step()
         doubles(loss.cpu().flatten()).head
       } finally scope.close()
     }
