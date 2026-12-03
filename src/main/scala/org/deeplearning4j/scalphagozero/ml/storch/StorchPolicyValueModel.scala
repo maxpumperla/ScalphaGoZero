@@ -68,7 +68,7 @@ final class StorchPolicyValueModel private (
       } finally scope.close()
     }
 
-  override def fit(batch: TrainingBatch): Unit =
+  def fitLoss(batch: TrainingBatch): Double =
     StorchPolicyValueModel.NativeLock.synchronized {
       val scope = new PointerScope()
       try {
@@ -80,24 +80,25 @@ final class StorchPolicyValueModel private (
         )
         require(batch.valueTarget.length == n, s"valueTarget length ${batch.valueTarget.length} != $n")
         net.train(true)
-        val numMoves = expectedMoves
         val x = toTensor(batch.states, batch.stateShape)
-        val policyTarget = toTensor(batch.policyTarget, Array(n, numMoves))
+        val policyTarget = toTensor(batch.policyTarget, Array(n, expectedMoves))
         val valueTarget = toTensor(batch.valueTarget, Array(n, 1))
-
         optimizer.zeroGrad()
         val (policyLogits, valueLogits) = net.forward(x)
         val logProbs = F.log_softmax(policyLogits, dim = 1)
-        // Soft cross-entropy: -sum(π * log p) / N
         val policyLoss = -(policyTarget * logProbs).sum() / n.toDouble
         val valuePred = torch.tanh(valueLogits)
         val valueLoss = F.mse_loss(valuePred, valueTarget)
         val loss = policyLoss + valueLoss
         loss.backward()
         optimizer.step()
-        ()
+        doubles(loss.cpu().flatten()).head
       } finally scope.close()
     }
+
+  override def fit(batch: TrainingBatch): Unit = {
+    val _ = fitLoss(batch)
+  }
 
   override def save(path: Path): Unit = StorchPolicyValueModel.NativeLock.synchronized {
     val dict = net.state_dict()
@@ -176,13 +177,17 @@ object StorchPolicyValueModel {
     new StorchPolicyValueModel(net, DefaultLr, resolved)
   }
 
-  def load(path: Path, device: Option[ComputeDevice] = None): PolicyValueModel = NativeLock.synchronized {
+  def load(
+      path: Path,
+      device: Option[ComputeDevice] = None,
+      learningRate: Double = DefaultLr
+  ): PolicyValueModel = NativeLock.synchronized {
     prepareNative(device)
     given Default[Float32] = Default.float32
     val resolved = resolveDevice(device)
     val net = readNet(path)
     place(net, resolved)
-    new StorchPolicyValueModel(net, DefaultLr, resolved)
+    new StorchPolicyValueModel(net, learningRate, resolved)
   }
 
   /**
