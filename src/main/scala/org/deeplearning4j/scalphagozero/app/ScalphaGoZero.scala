@@ -34,8 +34,35 @@ object ScalphaGoZero {
     if (preloadCuda) CudaBootstrap.preload()
   }
 
+  /**
+    * Temurin 21.0.10 access-violates in jvm.dll while compiling the checkpoint load.
+    * Restart eval in the interpreter before any LibTorch class is initialized.
+    */
+  private def restartEvalInInterpreter(argv: Array[String]): Unit = {
+    if (!argv.headOption.contains("eval")) return
+    if (!System.getProperty("java.version", "").startsWith("21.")) return
+    val vmArgs = java.lang.management.ManagementFactory.getRuntimeMXBean.getInputArguments
+    if (vmArgs.contains("-Xint")) return
+    val exeName = if (System.getProperty("os.name", "").toLowerCase.contains("win")) "java.exe" else "java"
+    val javaBin = java.nio.file.Path.of(System.getProperty("java.home"), "bin", exeName).toString
+    val cmd = new java.util.ArrayList[String]()
+    cmd.add(javaBin)
+    val vmIt = vmArgs.iterator()
+    while (vmIt.hasNext) {
+      val _ = cmd.add(vmIt.next())
+    }
+    cmd.add("-Xint")
+    cmd.add("-cp")
+    cmd.add(System.getProperty("java.class.path"))
+    cmd.add("org.deeplearning4j.scalphagozero.app.ScalphaGoZero")
+    argv.foreach(cmd.add)
+    val child = new ProcessBuilder(cmd).inheritIO().start()
+    sys.exit(child.waitFor())
+  }
+
   def main(args: Array[String]): Unit = {
     val argv = Option(args).getOrElse(Array.empty[String])
+    restartEvalInInterpreter(argv)
     configureJavaCpp(preloadCuda = !argv.headOption.contains("eval"))
     // Never print to stdout in gtp mode — Sabaki parses stdout as GTP and warning-icons any junk.
     val javaDesc = s"java=${System.getProperty("java.version")} ${System.getProperty("java.vm.name")}"

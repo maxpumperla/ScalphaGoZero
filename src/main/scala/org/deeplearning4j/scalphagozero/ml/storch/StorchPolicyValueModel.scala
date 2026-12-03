@@ -7,6 +7,8 @@ import org.bytedeco.javacpp.PointerScope
 import org.deeplearning4j.scalphagozero.ml.{ ComputeDevice, PolicyValueModel, Prediction, TrainingBatch }
 import torch.{Default, Device, DeviceType, Float32, Tensor}
 import torch.nn.functional as F
+import torch.nn.modules.Module
+import torch.nn.modules.batchnorm.BatchNorm2d
 import torch.optim.Adam
 
 /**
@@ -105,7 +107,7 @@ final class StorchPolicyValueModel private (
   }
 
   override def save(path: Path): Unit = StorchPolicyValueModel.NativeLock.synchronized {
-    val dict = net.state_dict()
+    val dict = StorchPolicyValueModel.snapshotState(net)
     val out = new DataOutputStream(new FileOutputStream(path.toFile))
     try {
       out.writeUTF("scalphago-storch-v1")
@@ -130,7 +132,7 @@ final class StorchPolicyValueModel private (
 
   /** Expose parameter snapshot for tests. */
   def paramFingerprint(limit: Int = 64): Array[Double] = {
-    val params = net.parameters(true).flatMap { t =>
+    val params = StorchPolicyValueModel.snapshotState(net).values.flatMap { t =>
       doubles(t.cpu().flatten())
     }
     params.take(limit).toArray
@@ -166,6 +168,65 @@ object StorchPolicyValueModel {
   /** LibTorch / JavaCPP is not safe for concurrent Module construction in one JVM. */
   private[storch] val NativeLock = new Object
 
+  /**
+    * Direct parameters and buffers only. Recursive `named_parameters` calls
+    * `shared_from_this` on this root, and JavaCPP did not allocate it with `shared_ptr`.
+    */
+  private def directTensors(module: Module): Seq[(String, Tensor[?])] = {
+    val params = module.named_parameters(recurse = false).toSeq
+    val buffers = module.named_buffers(recurse = false).toSeq
+    // BatchNorm keeps running stats on the C++ impl, not in named_buffers(false).
+    val tracked = module match {
+      case bn: BatchNorm2d[?] =>
+        Seq(
+          "running_mean" -> bn.running_mean(),
+          "running_var" -> bn.running_var(),
+          "num_batches_tracked" -> bn.num_batches_tracked()
+        )
+      case _ => Nil
+    }
+    params ++ buffers ++ tracked
+  }
+
+  private[storch] def snapshotState(root: Module): Map[String, Tensor[?]] = {
+    val acc = scala.collection.mutable.LinkedHashMap.empty[String, Tensor[?]]
+    def walk(module: Module, prefix: String): Unit = {
+      directTensors(module).foreach { case (name, tensor) =>
+        val key = if (prefix.isEmpty) name else s"$prefix.$name"
+        acc(key) = tensor
+      }
+      module.namedChildren.foreach { case (child, sub) =>
+        val next = if (prefix.isEmpty) child else s"$prefix.$child"
+        walk(sub, next)
+      }
+    }
+    walk(root, "")
+    acc.toMap
+  }
+
+  private[storch] def copyStateDict(root: Module, state: Map[String, Tensor[?]]): Unit = {
+    val copied = scala.collection.mutable.Set.empty[String]
+    def walk(module: Module, prefix: String): Unit = {
+      directTensors(module).foreach { case (name, param) =>
+        val key = if (prefix.isEmpty) name else s"$prefix.$name"
+        state.get(key).foreach { value =>
+          torch.noGrad { val _ = param.copy_(value) }
+          val _ = copied.add(key)
+        }
+      }
+      module.namedChildren.foreach { case (child, sub) =>
+        val next = if (prefix.isEmpty) child else s"$prefix.$child"
+        walk(sub, next)
+      }
+    }
+    walk(root, "")
+    val missing = state.keySet -- copied
+    require(
+      missing.isEmpty,
+      s"checkpoint keys not found on the module: ${missing.toSeq.sorted.take(12).mkString(", ")}"
+    )
+  }
+
   def create(
       blocks: Int,
       planes: Int,
@@ -195,8 +256,9 @@ object StorchPolicyValueModel {
   }
 
   /**
-    * Load two checkpoints on CPU, then move both. Applying a state dict after another
-    * module is already on CUDA crashes `named_parameters` in this LibTorch build.
+    * Load two checkpoints on CPU, then move both. A recursive `named_parameters` calls
+    * `shared_from_this` on the root module, which JavaCPP did not allocate with
+    * `shared_ptr`, and that read access-violates at 0xffffffffffffffff.
     */
   def loadPair(
       first: Path,
@@ -238,7 +300,7 @@ object StorchPolicyValueModel {
         loaded(name) = t
         i += 1
       }
-      net.load_state_dict(loaded.toMap.asInstanceOf[Map[String, Tensor[torch.DType]]])
+      StorchPolicyValueModel.copyStateDict(net, loaded.toMap)
       net
     } finally in.close()
   }

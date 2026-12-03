@@ -126,7 +126,10 @@ Compile / run / javaOptions ++= Seq(
   "-Dorg.bytedeco.javacpp.nopointergc=true",
   "-Dorg.bytedeco.javacpp.maxbytes=8G",
   "-Dorg.bytedeco.javacpp.maxphysicalbytes=24G"
-) ++ jvmOpenFlags ++ cudaLoaderFlags
+) ++ jvmOpenFlags ++ cudaLoaderFlags ++ (
+  // Temurin 21.0.10 access-violates in jvm.dll while compiling the checkpoint load.
+  if (sys.env.get("SCALPHAGO_XINT").contains("1")) Seq("-Xint") else Nil
+)
 
 // Soft coverage only — no coverageMinimum / failOnMinimum (see docs/testing.md).
 
