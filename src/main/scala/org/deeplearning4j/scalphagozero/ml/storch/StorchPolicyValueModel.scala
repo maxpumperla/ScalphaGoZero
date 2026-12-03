@@ -146,6 +146,8 @@ final class StorchPolicyValueModel private (
 
 object StorchPolicyValueModel {
 
+  CudaBootstrap.preload()
+
   private val DefaultLr = 0.01
 
   /** LibTorch / JavaCPP is not safe for concurrent Module construction in one JVM. */

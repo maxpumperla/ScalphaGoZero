@@ -1,6 +1,7 @@
 package org.deeplearning4j.scalphagozero.app
 
 import org.deeplearning4j.scalphagozero.benchmark.BenchmarkRunner
+import org.deeplearning4j.scalphagozero.ml.storch.CudaBootstrap
 
 /**
   * Entry point:
@@ -28,6 +29,7 @@ object ScalphaGoZero {
     setDefaultProperty("org.bytedeco.javacpp.maxphysicalbytes", "6G")
     // Fat-jar assembly may drop Log4j plugin metadata; silence StatusLogger when using Logback.
     setDefaultProperty("log4j2.statusLoggerLevel", "OFF")
+    CudaBootstrap.preload()
   }
 
   def main(args: Array[String]): Unit = {
