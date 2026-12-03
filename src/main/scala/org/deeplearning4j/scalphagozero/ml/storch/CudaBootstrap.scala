@@ -39,5 +39,15 @@ object CudaBootstrap {
           )
       }
     }
+    // Make device 0 current before any Module.to. A cold context plus device index -1
+    // crashes inside LibTorch's Module.to on this Windows build.
+    try {
+      val rc = org.bytedeco.cuda.global.cudart.cudaSetDevice(0)
+      if (rc != 0)
+        System.err.println(s"cudaSetDevice(0) returned $rc")
+    } catch {
+      case t: Throwable =>
+        System.err.println(s"cudaSetDevice(0) failed: ${t.getClass.getSimpleName}: ${t.getMessage}")
+    }
   }
 }

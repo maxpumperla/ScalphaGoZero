@@ -5,7 +5,7 @@ import java.nio.file.Path
 
 import org.bytedeco.javacpp.PointerScope
 import org.deeplearning4j.scalphagozero.ml.{ ComputeDevice, PolicyValueModel, Prediction, TrainingBatch }
-import torch.{Default, Device, Float32, Tensor}
+import torch.{Default, Device, DeviceType, Float32, Tensor}
 import torch.nn.functional as F
 import torch.optim.Adam
 
@@ -25,10 +25,12 @@ final class StorchPolicyValueModel private (
 
   private val torchDevice: Device = computeDevice match {
     case ComputeDevice.Cpu  => Device.CPU
-    case ComputeDevice.Cuda => Device.CUDA
+    case ComputeDevice.Cuda => StorchPolicyValueModel.CudaDevice
   }
 
-  private val optimizer = Adam(net.parameters(true), lr = learningRate)
+  // Built on the first fit. Constructing it during load walks every CUDA parameter through
+  // JavaCPP and has been corrupting the heap before eval reaches its first game.
+  private lazy val optimizer = Adam(net.parameters(true), lr = learningRate)
 
   override def deviceName: String = computeDevice match {
     case ComputeDevice.Cpu  => "cpu"
@@ -146,7 +148,13 @@ final class StorchPolicyValueModel private (
 
 object StorchPolicyValueModel {
 
-  CudaBootstrap.preload()
+  /**
+    * Index 0, not [[Device.CUDA]]. That constant uses index -1 ("current device").
+    * `Module.to` on this JavaCPP build reads that -1 as a pointer and access-violates
+    * at 0xffffffffffffffff when the CUDA context is not already current.
+    * Lazy: constructing it initializes CUDA, which eval must not do.
+    */
+  private[storch] lazy val CudaDevice: Device = Device(DeviceType.CUDA, 0.toByte)
 
   private val DefaultLr = 0.01
 
@@ -159,6 +167,7 @@ object StorchPolicyValueModel {
       boardSize: Int,
       device: Option[ComputeDevice] = None
   ): PolicyValueModel = NativeLock.synchronized {
+    prepareNative(device)
     given Default[Float32] = Default.float32
     // Resolve the device before the first module walk so CUDA is initialized.
     val resolved = resolveDevice(device)
@@ -168,8 +177,37 @@ object StorchPolicyValueModel {
   }
 
   def load(path: Path, device: Option[ComputeDevice] = None): PolicyValueModel = NativeLock.synchronized {
+    prepareNative(device)
     given Default[Float32] = Default.float32
     val resolved = resolveDevice(device)
+    val net = readNet(path)
+    place(net, resolved)
+    new StorchPolicyValueModel(net, DefaultLr, resolved)
+  }
+
+  /**
+    * Load two checkpoints on CPU, then move both. Applying a state dict after another
+    * module is already on CUDA crashes `named_parameters` in this LibTorch build.
+    */
+  def loadPair(
+      first: Path,
+      second: Path,
+      device: Option[ComputeDevice] = None
+  ): (PolicyValueModel, PolicyValueModel) = NativeLock.synchronized {
+    prepareNative(device)
+    given Default[Float32] = Default.float32
+    val resolved = resolveDevice(device)
+    val net1 = readNet(first)
+    val net2 = readNet(second)
+    place(net1, resolved)
+    place(net2, resolved)
+    (
+      new StorchPolicyValueModel(net1, DefaultLr, resolved),
+      new StorchPolicyValueModel(net2, DefaultLr, resolved)
+    )
+  }
+
+  private def readNet(path: Path)(using Default[Float32]): DualResNetNet = {
     val in = new DataInputStream(new FileInputStream(path.toFile))
     try {
       val magic = in.readUTF()
@@ -192,8 +230,7 @@ object StorchPolicyValueModel {
         i += 1
       }
       net.load_state_dict(loaded.toMap.asInstanceOf[Map[String, Tensor[torch.DType]]])
-      place(net, resolved)
-      new StorchPolicyValueModel(net, DefaultLr, resolved)
+      net
     } finally in.close()
   }
 
@@ -205,14 +242,23 @@ object StorchPolicyValueModel {
         None
     }
 
+  /** GPU builds must map torch_cuda before the first torch class init, except CPU eval. */
+  private def prepareNative(device: Option[ComputeDevice]): Unit =
+    if (!device.contains(ComputeDevice.Cpu)) CudaBootstrap.preload()
+
   private def resolveDevice(requested: Option[ComputeDevice]): ComputeDevice = {
-    val cudaOk =
-      try torch.cuda.isAvailable
-      catch { case _: Throwable => false }
+    // Do not touch torch.cuda when the caller asked for CPU. isAvailable initializes
+    // CUDA, and the following state-dict load then crashes inside named_parameters.
     val resolved = requested match {
-      case Some(ComputeDevice.Cuda) => ComputeDevice.resolve("cuda", cudaOk)
-      case Some(ComputeDevice.Cpu)  => ComputeDevice.Cpu
-      case None                      => ComputeDevice.fromEnvOrDefault(cudaOk)
+      case Some(ComputeDevice.Cpu) => ComputeDevice.Cpu
+      case other =>
+        val cudaOk =
+          try torch.cuda.isAvailable
+          catch { case _: Throwable => false }
+        other match {
+          case Some(ComputeDevice.Cuda) => ComputeDevice.resolve("cuda", cudaOk)
+          case _                         => ComputeDevice.fromEnvOrDefault(cudaOk)
+        }
     }
     val name = resolved match {
       case ComputeDevice.Cpu  => "cpu"
@@ -227,6 +273,6 @@ object StorchPolicyValueModel {
       // Already on CPU. Module.to(CPU) access-violates in torch_cpu.dll on a later load.
       case ComputeDevice.Cpu => ()
       case ComputeDevice.Cuda =>
-        val _ = net.to(Device.CUDA)
+        val _ = net.to(CudaDevice)
     }
 }

@@ -23,21 +23,29 @@ object ScalphaGoZero {
       ()
     }
 
-  private def configureJavaCpp(): Unit = {
+  private def configureJavaCpp(preloadCuda: Boolean): Unit = {
     setDefaultProperty("org.bytedeco.javacpp.nopointergc", "true")
     setDefaultProperty("org.bytedeco.javacpp.maxbytes", "2G")
     setDefaultProperty("org.bytedeco.javacpp.maxphysicalbytes", "6G")
     // Fat-jar assembly may drop Log4j plugin metadata; silence StatusLogger when using Logback.
     setDefaultProperty("log4j2.statusLoggerLevel", "OFF")
-    CudaBootstrap.preload()
+    // Eval compares frozen weights and must not call cudaSetDevice. Doing that before
+    // the state dict is applied crashes this JDK inside the C2 compiler.
+    if (preloadCuda) CudaBootstrap.preload()
   }
 
   def main(args: Array[String]): Unit = {
-    configureJavaCpp()
     val argv = Option(args).getOrElse(Array.empty[String])
+    configureJavaCpp(preloadCuda = !argv.headOption.contains("eval"))
     // Never print to stdout in gtp mode — Sabaki parses stdout as GTP and warning-icons any junk.
-    if (argv.headOption.contains("gtp")) System.err.println("args = " + argv.mkString(", "))
-    else println("args = " + argv.mkString(", "))
+    val javaDesc = s"java=${System.getProperty("java.version")} ${System.getProperty("java.vm.name")}"
+    if (argv.headOption.contains("gtp")) {
+      System.err.println("args = " + argv.mkString(", "))
+      System.err.println(javaDesc)
+    } else {
+      println("args = " + argv.mkString(", "))
+      println(javaDesc)
+    }
     if (argv.isEmpty) {
       new Demo().run()
     } else
