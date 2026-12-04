@@ -5,7 +5,7 @@ import java.nio.file.{Files, Path}
 import org.deeplearning4j.scalphagozero.app.config.EvalConfigParser
 import org.deeplearning4j.scalphagozero.benchmark.StrengthProxy
 import org.deeplearning4j.scalphagozero.encoders.ZeroEncoder
-import org.deeplearning4j.scalphagozero.ml.{ ComputeDevice, MlBackend }
+import org.deeplearning4j.scalphagozero.ml.MlBackend
 import org.deeplearning4j.scalphagozero.ml.storch.StorchPolicyValueModel
 
 /**
@@ -41,9 +41,9 @@ object EvalRunner {
 
     val (challenger, opponent) = backend match {
       case MlBackend.Storch =>
-        // Two CUDA nets crash this LibTorch build while the state dict is applied.
-        // CPU uses the same weights, so the win rate is the measurement we can finish.
-        StorchPolicyValueModel.loadPair(challengerPath, opponentPath, Some(ComputeDevice.Cpu))
+        // Weights are copied on the module before either net is moved.
+        // One GPU then holds both, which is the fast match.
+        StorchPolicyValueModel.loadPair(challengerPath, opponentPath, None)
       case MlBackend.Dl4j =>
         throw new UnsupportedOperationException(
           "DL4J backend removed from the main classpath. Use the Storch checkpoints."
