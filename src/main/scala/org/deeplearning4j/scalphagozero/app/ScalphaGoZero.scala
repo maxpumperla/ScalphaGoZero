@@ -34,15 +34,21 @@ object ScalphaGoZero {
     if (preloadCuda) CudaBootstrap.preload()
   }
 
+  private val interpreterModes: Set[String] = Set("eval", "generate", "train")
+
   /**
     * Temurin 21.0.10 access-violates in jvm.dll while compiling the checkpoint load.
-    * Restart eval in the interpreter before any LibTorch class is initialized.
+    * Restart eval, generate, and train in the interpreter before any LibTorch class initializes.
+    * The GPU matmul still runs; only the Java compiler is off.
     */
   private def restartEvalInInterpreter(argv: Array[String]): Unit = {
-    if (!argv.headOption.contains("eval")) return
+    if (!argv.headOption.exists(interpreterModes.contains)) return
     if (!System.getProperty("java.version", "").startsWith("21.")) return
     val vmArgs = java.lang.management.ManagementFactory.getRuntimeMXBean.getInputArguments
-    if (vmArgs.contains("-Xint")) return
+    if (vmArgs.contains("-Xint")) {
+      println("runtime=interpreter")
+      return
+    }
     val exeName = if (System.getProperty("os.name", "").toLowerCase.contains("win")) "java.exe" else "java"
     val javaBin = java.nio.file.Path.of(System.getProperty("java.home"), "bin", exeName).toString
     val cmd = new java.util.ArrayList[String]()

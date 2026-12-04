@@ -9,6 +9,8 @@ import torch.{Default, Device, DeviceType, Float32, Tensor}
 import torch.nn.functional as F
 import torch.nn.modules.Module
 import torch.nn.modules.batchnorm.BatchNorm2d
+import torch.nn.modules.conv.Conv2d
+import torch.nn.modules.linear.Linear
 import torch.optim.Adam
 
 /**
@@ -169,23 +171,23 @@ object StorchPolicyValueModel {
   private[storch] val NativeLock = new Object
 
   /**
-    * Direct parameters and buffers only. Recursive `named_parameters` calls
-    * `shared_from_this` on this root, and JavaCPP did not allocate it with `shared_ptr`.
+    * Parameters by layer type. `named_parameters` access-violates on this LibTorch
+    * once CUDA is initialized, including the non-recursive call.
     */
-  private def directTensors(module: Module): Seq[(String, Tensor[?])] = {
-    val params = module.named_parameters(recurse = false).toSeq
-    val buffers = module.named_buffers(recurse = false).toSeq
-    // BatchNorm keeps running stats on the C++ impl, not in named_buffers(false).
-    val tracked = module match {
-      case bn: BatchNorm2d[?] =>
-        Seq(
-          "running_mean" -> bn.running_mean(),
-          "running_var" -> bn.running_var(),
-          "num_batches_tracked" -> bn.num_batches_tracked()
-        )
-      case _ => Nil
-    }
-    params ++ buffers ++ tracked
+  private def directTensors(module: Module): Seq[(String, Tensor[?])] = module match {
+    case conv: Conv2d[?] =>
+      Seq("weight" -> conv.weight)
+    case linear: Linear[?] =>
+      Seq("weight" -> linear.weight, "bias" -> linear.bias)
+    case bn: BatchNorm2d[?] =>
+      Seq(
+        "weight" -> bn.weight,
+        "bias" -> bn.bias,
+        "running_mean" -> bn.running_mean(),
+        "running_var" -> bn.running_var(),
+        "num_batches_tracked" -> bn.num_batches_tracked()
+      )
+    case _ => Nil
   }
 
   private[storch] def snapshotState(root: Module): Map[String, Tensor[?]] = {
