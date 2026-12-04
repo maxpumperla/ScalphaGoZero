@@ -2,8 +2,9 @@ package org.deeplearning4j.scalphagozero.ml
 
 import java.nio.file.Files
 
-import org.deeplearning4j.scalphagozero.ml.storch.StorchPolicyValueModel
+import org.deeplearning4j.scalphagozero.ml.storch.{ CudaBootstrap, StorchPolicyValueModel }
 import org.scalatest.funspec.AnyFunSpec
+import torch.cuda.isAvailable
 
 class StorchCudaParityTest extends AnyFunSpec {
 
@@ -18,7 +19,8 @@ class StorchCudaParityTest extends AnyFunSpec {
 
   describe("CUDA parity") {
     it("matches a CPU forward and reloads through the current checkpoint reader") {
-      assume(torch.cuda.isAvailable, "CUDA not available")
+      CudaBootstrap.preload()
+      assume(isAvailable, "CUDA not available")
       val state = Array.fill(11 * 5 * 5)(0.15f)
       val cpu = StorchPolicyValueModel.create(1, 11, 5, Some(ComputeDevice.Cpu))
       val saved = Files.createTempFile("scalphago-cuda-", ".storch")

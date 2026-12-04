@@ -96,6 +96,18 @@ lazy val cudaLoaderFlags: Seq[String] =
       "-Dorg.bytedeco.javacpp.cachedir=target/javacpp-cuda"
     )
 
+// Temurin 21.0.10's C1 compiler access-violates in jvm.dll while compiling
+// storch / JavaCPP methods (Tensor.fromNative, ClassProperties.addAll, …).
+// Oracle JDK 17.0.6 is installed on this Windows box; fork the app onto it.
+// Override with SCALPHAGO_JAVA_HOME. Missing directory keeps sbt's own JVM.
+lazy val forkJavaHome: Option[File] = {
+  val candidate = sys.env.get("SCALPHAGO_JAVA_HOME") match {
+    case Some(path) => file(path)
+    case None       => file("E:/apps/Java/jdk-17")
+  }
+  if (candidate.exists) Some(candidate) else None
+}
+
 lazy val jvmOpenFlags = Seq(
   "--add-opens=java.base/java.util=ALL-UNNAMED",
   "--add-opens=java.base/java.lang=ALL-UNNAMED",
@@ -106,6 +118,7 @@ lazy val jvmOpenFlags = Seq(
 )
 
 Compile / run / fork := true
+Compile / run / javaHome := forkJavaHome
 Compile / run / javaOptions ++= Seq(
   // Overnight / 9x9 self-play: generous heap + native budget on 48G hosts.
   "-Xms4G",
@@ -113,11 +126,15 @@ Compile / run / javaOptions ++= Seq(
   "-Dorg.bytedeco.javacpp.nopointergc=true",
   "-Dorg.bytedeco.javacpp.maxbytes=8G",
   "-Dorg.bytedeco.javacpp.maxphysicalbytes=24G"
-) ++ jvmOpenFlags ++ cudaLoaderFlags
+) ++ jvmOpenFlags ++ cudaLoaderFlags ++ (
+  // Temurin 21.0.10 access-violates in jvm.dll while compiling the checkpoint load.
+  if (sys.env.get("SCALPHAGO_XINT").contains("1")) Seq("-Xint") else Nil
+)
 
 // Soft coverage only — no coverageMinimum / failOnMinimum (see docs/testing.md).
 
 Test / fork := true
+Test / javaHome := forkJavaHome
 Test / parallelExecution := false
 Global / concurrentRestrictions += Tags.limit(Tags.Test, 1)
 Test / javaOptions ++= Seq(

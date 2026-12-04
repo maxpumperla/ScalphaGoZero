@@ -110,3 +110,25 @@ sbt "runMain org.deeplearning4j.scalphagozero.app.ScalphaGoZero eval"
 | Log stops after banner, no `Attempt … OK/FAILED` | Job/sleep killed the shell before it could log | Use Terminal + `caffeinate`; check `logs/train-overnight.pid` |
 | No `episode N/M` lines | Old fat jar or hung process | `sbt assembly` then restart script |
 | Activity Monitor shows Physical Memory **0 bytes** / huge Swap | UI glitch after thrash; not ground truth | Quit/reopen Activity Monitor; trust `vm_stat` / `sysctl vm.swapusage` |
+
+## Gated generation (Windows, Git Bash)
+
+This is the run that can show a strength gain in one sitting. It does not use `trainOvernight.bat`. The seed and `model_size_9_layers_3_trained.storch` are not overwritten.
+
+Smoke (a few minutes). Confirms the forked JVM is 17.0.6 and that a loss line appears. `SKIP_EVAL=1` skips the 40-game match.
+
+```bash
+cd /e/projects/scala_projects/ScalphaGoZero
+export MSYS_NO_PATHCONV=1
+GAMES=8 STEPS=2 MINIBATCH=32 SKIP_EVAL=1 bash generate-generation.sh
+```
+
+Full generation (about 15 minutes of self-play plus about one hour of CPU eval):
+
+```bash
+cd /e/projects/scala_projects/ScalphaGoZero
+export MSYS_NO_PATHCONV=1
+bash generate-generation.sh
+```
+
+Read `logs/generation-eval.log` for `eval done: challengerWins=W/40`. At 26 or more, the script copies the candidate to `models/promoted/gen-<timestamp>.storch` and prints the next `PARENT=...` command. Below 26 it deletes the candidate. A second rejection prints `Two generations were already rejected` and exits. Reset with `echo 0 > logs/generation-rejects` only after changing the learning rule.

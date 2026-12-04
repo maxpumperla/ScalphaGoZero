@@ -5,8 +5,12 @@ import java.nio.file.Path
 
 import org.bytedeco.javacpp.PointerScope
 import org.deeplearning4j.scalphagozero.ml.{ ComputeDevice, PolicyValueModel, Prediction, TrainingBatch }
-import torch.{Default, Device, Float32, Tensor}
+import torch.{Default, Device, DeviceType, Float32, Tensor}
 import torch.nn.functional as F
+import torch.nn.modules.Module
+import torch.nn.modules.batchnorm.BatchNorm2d
+import torch.nn.modules.conv.Conv2d
+import torch.nn.modules.linear.Linear
 import torch.optim.Adam
 
 /**
@@ -25,10 +29,12 @@ final class StorchPolicyValueModel private (
 
   private val torchDevice: Device = computeDevice match {
     case ComputeDevice.Cpu  => Device.CPU
-    case ComputeDevice.Cuda => Device.CUDA
+    case ComputeDevice.Cuda => StorchPolicyValueModel.CudaDevice
   }
 
-  private val optimizer = Adam(net.parameters(true), lr = learningRate)
+  // Built on the first fit. Constructing it during load walks every CUDA parameter through
+  // JavaCPP and has been corrupting the heap before eval reaches its first game.
+  private lazy val optimizer = Adam(net.parameters(true), lr = learningRate)
 
   override def deviceName: String = computeDevice match {
     case ComputeDevice.Cpu  => "cpu"
@@ -66,8 +72,12 @@ final class StorchPolicyValueModel private (
       } finally scope.close()
     }
 
-  override def fit(batch: TrainingBatch): Unit =
+  def fitLoss(batch: TrainingBatch): Double =
     StorchPolicyValueModel.NativeLock.synchronized {
+      // Create Adam before any PointerScope. The first touch inside a scope
+      // retains the optimizer, and close() then frees it, so later steps in
+      // the same generation run on a deallocated Adam.
+      val opt = optimizer
       val scope = new PointerScope()
       try {
         val n = batch.stateShape(0)
@@ -78,27 +88,28 @@ final class StorchPolicyValueModel private (
         )
         require(batch.valueTarget.length == n, s"valueTarget length ${batch.valueTarget.length} != $n")
         net.train(true)
-        val numMoves = expectedMoves
         val x = toTensor(batch.states, batch.stateShape)
-        val policyTarget = toTensor(batch.policyTarget, Array(n, numMoves))
+        val policyTarget = toTensor(batch.policyTarget, Array(n, expectedMoves))
         val valueTarget = toTensor(batch.valueTarget, Array(n, 1))
-
-        optimizer.zeroGrad()
+        opt.zeroGrad()
         val (policyLogits, valueLogits) = net.forward(x)
         val logProbs = F.log_softmax(policyLogits, dim = 1)
-        // Soft cross-entropy: -sum(π * log p) / N
         val policyLoss = -(policyTarget * logProbs).sum() / n.toDouble
         val valuePred = torch.tanh(valueLogits)
         val valueLoss = F.mse_loss(valuePred, valueTarget)
         val loss = policyLoss + valueLoss
         loss.backward()
-        optimizer.step()
-        ()
+        opt.step()
+        doubles(loss.cpu().flatten()).head
       } finally scope.close()
     }
 
+  override def fit(batch: TrainingBatch): Unit = {
+    val _ = fitLoss(batch)
+  }
+
   override def save(path: Path): Unit = StorchPolicyValueModel.NativeLock.synchronized {
-    val dict = net.state_dict()
+    val dict = StorchPolicyValueModel.snapshotState(net)
     val out = new DataOutputStream(new FileOutputStream(path.toFile))
     try {
       out.writeUTF("scalphago-storch-v1")
@@ -123,7 +134,7 @@ final class StorchPolicyValueModel private (
 
   /** Expose parameter snapshot for tests. */
   def paramFingerprint(limit: Int = 64): Array[Double] = {
-    val params = net.parameters(true).flatMap { t =>
+    val params = StorchPolicyValueModel.snapshotState(net).values.flatMap { t =>
       doubles(t.cpu().flatten())
     }
     params.take(limit).toArray
@@ -146,10 +157,77 @@ final class StorchPolicyValueModel private (
 
 object StorchPolicyValueModel {
 
+  /**
+    * Index 0, not [[Device.CUDA]]. That constant uses index -1 ("current device").
+    * `Module.to` on this JavaCPP build reads that -1 as a pointer and access-violates
+    * at 0xffffffffffffffff when the CUDA context is not already current.
+    * Lazy: constructing it initializes CUDA, which eval must not do.
+    */
+  private[storch] lazy val CudaDevice: Device = Device(DeviceType.CUDA, 0.toByte)
+
   private val DefaultLr = 0.01
 
   /** LibTorch / JavaCPP is not safe for concurrent Module construction in one JVM. */
   private[storch] val NativeLock = new Object
+
+  /**
+    * Parameters by layer type. `named_parameters` access-violates on this LibTorch
+    * once CUDA is initialized, including the non-recursive call.
+    */
+  private def directTensors(module: Module): Seq[(String, Tensor[?])] = module match {
+    case conv: Conv2d[?] =>
+      Seq("weight" -> conv.weight)
+    case linear: Linear[?] =>
+      Seq("weight" -> linear.weight, "bias" -> linear.bias)
+    case bn: BatchNorm2d[?] =>
+      Seq(
+        "weight" -> bn.weight,
+        "bias" -> bn.bias,
+        "running_mean" -> bn.running_mean(),
+        "running_var" -> bn.running_var(),
+        "num_batches_tracked" -> bn.num_batches_tracked()
+      )
+    case _ => Nil
+  }
+
+  private[storch] def snapshotState(root: Module): Map[String, Tensor[?]] = {
+    val acc = scala.collection.mutable.LinkedHashMap.empty[String, Tensor[?]]
+    def walk(module: Module, prefix: String): Unit = {
+      directTensors(module).foreach { case (name, tensor) =>
+        val key = if (prefix.isEmpty) name else s"$prefix.$name"
+        acc(key) = tensor
+      }
+      module.namedChildren.foreach { case (child, sub) =>
+        val next = if (prefix.isEmpty) child else s"$prefix.$child"
+        walk(sub, next)
+      }
+    }
+    walk(root, "")
+    acc.toMap
+  }
+
+  private[storch] def copyStateDict(root: Module, state: Map[String, Tensor[?]]): Unit = {
+    val copied = scala.collection.mutable.Set.empty[String]
+    def walk(module: Module, prefix: String): Unit = {
+      directTensors(module).foreach { case (name, param) =>
+        val key = if (prefix.isEmpty) name else s"$prefix.$name"
+        state.get(key).foreach { value =>
+          torch.noGrad { val _ = param.copy_(value) }
+          val _ = copied.add(key)
+        }
+      }
+      module.namedChildren.foreach { case (child, sub) =>
+        val next = if (prefix.isEmpty) child else s"$prefix.$child"
+        walk(sub, next)
+      }
+    }
+    walk(root, "")
+    val missing = state.keySet -- copied
+    require(
+      missing.isEmpty,
+      s"checkpoint keys not found on the module: ${missing.toSeq.sorted.take(12).mkString(", ")}"
+    )
+  }
 
   def create(
       blocks: Int,
@@ -157,6 +235,7 @@ object StorchPolicyValueModel {
       boardSize: Int,
       device: Option[ComputeDevice] = None
   ): PolicyValueModel = NativeLock.synchronized {
+    prepareNative(device)
     given Default[Float32] = Default.float32
     // Resolve the device before the first module walk so CUDA is initialized.
     val resolved = resolveDevice(device)
@@ -165,9 +244,43 @@ object StorchPolicyValueModel {
     new StorchPolicyValueModel(net, DefaultLr, resolved)
   }
 
-  def load(path: Path, device: Option[ComputeDevice] = None): PolicyValueModel = NativeLock.synchronized {
+  def load(
+      path: Path,
+      device: Option[ComputeDevice] = None,
+      learningRate: Double = DefaultLr
+  ): PolicyValueModel = NativeLock.synchronized {
+    prepareNative(device)
     given Default[Float32] = Default.float32
     val resolved = resolveDevice(device)
+    val net = readNet(path)
+    place(net, resolved)
+    new StorchPolicyValueModel(net, learningRate, resolved)
+  }
+
+  /**
+    * Load two checkpoints on CPU, then move both. A recursive `named_parameters` calls
+    * `shared_from_this` on the root module, which JavaCPP did not allocate with
+    * `shared_ptr`, and that read access-violates at 0xffffffffffffffff.
+    */
+  def loadPair(
+      first: Path,
+      second: Path,
+      device: Option[ComputeDevice] = None
+  ): (PolicyValueModel, PolicyValueModel) = NativeLock.synchronized {
+    prepareNative(device)
+    given Default[Float32] = Default.float32
+    val resolved = resolveDevice(device)
+    val net1 = readNet(first)
+    val net2 = readNet(second)
+    place(net1, resolved)
+    place(net2, resolved)
+    (
+      new StorchPolicyValueModel(net1, DefaultLr, resolved),
+      new StorchPolicyValueModel(net2, DefaultLr, resolved)
+    )
+  }
+
+  private def readNet(path: Path)(using Default[Float32]): DualResNetNet = {
     val in = new DataInputStream(new FileInputStream(path.toFile))
     try {
       val magic = in.readUTF()
@@ -189,9 +302,8 @@ object StorchPolicyValueModel {
         loaded(name) = t
         i += 1
       }
-      net.load_state_dict(loaded.toMap.asInstanceOf[Map[String, Tensor[torch.DType]]])
-      place(net, resolved)
-      new StorchPolicyValueModel(net, DefaultLr, resolved)
+      StorchPolicyValueModel.copyStateDict(net, loaded.toMap)
+      net
     } finally in.close()
   }
 
@@ -203,14 +315,23 @@ object StorchPolicyValueModel {
         None
     }
 
+  /** GPU builds must map torch_cuda before the first torch class init, except CPU eval. */
+  private def prepareNative(device: Option[ComputeDevice]): Unit =
+    if (!device.contains(ComputeDevice.Cpu)) CudaBootstrap.preload()
+
   private def resolveDevice(requested: Option[ComputeDevice]): ComputeDevice = {
-    val cudaOk =
-      try torch.cuda.isAvailable
-      catch { case _: Throwable => false }
+    // Do not touch torch.cuda when the caller asked for CPU. isAvailable initializes
+    // CUDA, and the following state-dict load then crashes inside named_parameters.
     val resolved = requested match {
-      case Some(ComputeDevice.Cuda) => ComputeDevice.resolve("cuda", cudaOk)
-      case Some(ComputeDevice.Cpu)  => ComputeDevice.Cpu
-      case None                      => ComputeDevice.fromEnvOrDefault(cudaOk)
+      case Some(ComputeDevice.Cpu) => ComputeDevice.Cpu
+      case other =>
+        val cudaOk =
+          try torch.cuda.isAvailable
+          catch { case _: Throwable => false }
+        other match {
+          case Some(ComputeDevice.Cuda) => ComputeDevice.resolve("cuda", cudaOk)
+          case _                         => ComputeDevice.fromEnvOrDefault(cudaOk)
+        }
     }
     val name = resolved match {
       case ComputeDevice.Cpu  => "cpu"
@@ -225,6 +346,6 @@ object StorchPolicyValueModel {
       // Already on CPU. Module.to(CPU) access-violates in torch_cpu.dll on a later load.
       case ComputeDevice.Cpu => ()
       case ComputeDevice.Cuda =>
-        val _ = net.to(Device.CUDA)
+        val _ = net.to(CudaDevice)
     }
 }

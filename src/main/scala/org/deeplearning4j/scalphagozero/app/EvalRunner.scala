@@ -5,7 +5,8 @@ import java.nio.file.{Files, Path}
 import org.deeplearning4j.scalphagozero.app.config.EvalConfigParser
 import org.deeplearning4j.scalphagozero.benchmark.StrengthProxy
 import org.deeplearning4j.scalphagozero.encoders.ZeroEncoder
-import org.deeplearning4j.scalphagozero.ml.{MlBackend, PolicyValueModels}
+import org.deeplearning4j.scalphagozero.ml.MlBackend
+import org.deeplearning4j.scalphagozero.ml.storch.StorchPolicyValueModel
 
 /**
   * Non-interactive frozen-model strength eval: challenger vs opponent via [[StrengthProxy]].
@@ -38,8 +39,16 @@ object EvalRunner {
     println(s"opponent=$opponentPath")
     System.out.flush()
 
-    val challenger = PolicyValueModels.load(backend, challengerPath)
-    val opponent = PolicyValueModels.load(backend, opponentPath)
+    val (challenger, opponent) = backend match {
+      case MlBackend.Storch =>
+        // Weights are copied on the module before either net is moved.
+        // One GPU then holds both, which is the fast match.
+        StorchPolicyValueModel.loadPair(challengerPath, opponentPath, None)
+      case MlBackend.Dl4j =>
+        throw new UnsupportedOperationException(
+          "DL4J backend removed from the main classpath. Use the Storch checkpoints."
+        )
+    }
 
     val result = StrengthProxy.evaluate(
       challengerModel = challenger,
